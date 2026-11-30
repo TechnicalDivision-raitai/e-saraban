@@ -6,6 +6,7 @@ import type { QuickDetailSavePayload } from './components/DocumentDetailModal';
 import { DocumentDetailModal } from './components/DocumentDetailModal';
 import type { DocumentFormPayload } from './components/DocumentWizardModal';
 import { DocumentWizardModal } from './components/DocumentWizardModal';
+import { ExcelImportReviewModal } from './components/ExcelImportReviewModal';
 import { LoginScreen } from './components/LoginScreen';
 import { CoverSheetPrintModal, RegisterReportPrintModal } from './components/PrintViews';
 import type { RegisterFilterPreset, RegisterTabId } from './components/RegisterTableView';
@@ -61,9 +62,14 @@ import {
 } from './services/projectSyncApi';
 import type { DocAttachment, DocType, RawSarabanRecord, SarabanDoc, TabId, ToastMessage, UserSession } from './types/saraban';
 import { ADMIN_USER, STAFF_USER, TAB_TITLES } from './types/saraban';
+import type {
+  ExcelImportPreviewResult,
+  ExcelImportPreviewRow,
+} from './utils/sarabanUtils';
 import {
   downloadExcelImportTemplate,
   exportRegisterCSV,
+  finalizeExcelImportPlan,
   formatThaiDateTime,
   getDocAttachments,
   getNextMemoDocNumber,
@@ -73,7 +79,7 @@ import {
   isOverdueDoc,
   mapRawRecordToDoc,
   mergeDocAttachments,
-  parseExcelToImportRecords,
+  previewExcelImport,
   resolveManualAttachmentName,
   serializeDocAttachments,
   validateAttachmentUrl,
@@ -149,6 +155,10 @@ export default function App() {
   const [deleteTargetDoc, setDeleteTargetDoc] = useState<SarabanDoc | null>(null);
   const [statusTargetDoc, setStatusTargetDoc] = useState<SarabanDoc | null>(null);
   const [isActionBusy, setIsActionBusy] = useState(false);
+  const [excelImportPreview, setExcelImportPreview] =
+    useState<ExcelImportPreviewResult | null>(null);
+  const [isConfirmingExcelImport, setIsConfirmingExcelImport] = useState(false);
+  const [excelImportProgressLabel, setExcelImportProgressLabel] = useState('');
 
   const [projectSyncMap, setProjectSyncMap] = useState<Record<string, SarabanProjectSyncRecord>>(
     () => loadProjectSyncMap()
@@ -1822,25 +1832,146 @@ export default function App() {
 
   const handleImportExcel = async (type: DocType, yearStr: string, file: File) => {
     if (!isAdmin) return;
-    pushToast('info', 'กำลังอ่านไฟล์ Excel...', file.name);
+    pushToast('info', 'กำลังอ่านและตรวจสอบไฟล์ Excel...', file.name);
     try {
-      const records = await parseExcelToImportRecords(file, type, yearStr, documents);
-      await callDriveApi({
-        action: 'insertBatch',
-        records,
-      });
-      pushToast(
-        'success',
-        'นำเข้าข้อมูลสำเร็จ',
-        `บันทึกข้อมูลลง Google Drive จำนวน ${records.length} รายการ`
-      );
-      await syncFromDrive({ force: true, silent: true });
+      const preview = await previewExcelImport(file, type, yearStr, documentsRef.current);
+      setExcelImportPreview(preview);
+
+      const sysDupCount = preview.rows.filter(
+        (r) => r.duplicateStatus === 'duplicate_in_system'
+      ).length;
+      const changedDupCount = preview.rows.filter(
+        (r) => r.duplicateStatus === 'duplicate_in_system' && r.fieldChanges.length > 0
+      ).length;
+      const fileDupCount = preview.rows.filter(
+        (r) => r.duplicateStatus === 'duplicate_in_file'
+      ).length;
+
+      if (sysDupCount > 0 || fileDupCount > 0) {
+        pushToast(
+          'warning',
+          `ตรวจพบข้อมูลซ้ำ ${sysDupCount + fileDupCount} รายการ`,
+          changedDupCount > 0
+            ? `มีข้อมูลเปลี่ยนแปลง ${changedDupCount} รายการ สามารถเลือก "อัปเดต" ทับรายการเดิมได้ในหน้ารีวิว`
+            : 'กรุณาตรวจสอบรายการในหน้าต่างรีวิวก่อนกดยืนยัน'
+        );
+      }
     } catch (err) {
       pushToast(
         'error',
-        'นำเข้าไฟล์ Excel ไม่สำเร็จ',
+        'อ่านไฟล์ Excel ไม่สำเร็จ',
         err instanceof Error ? err.message : 'กรุณาตรวจสอบรูปแบบไฟล์อีกครั้ง'
       );
+    }
+  };
+
+  const handleConfirmExcelImport = async (reviewedRows: ExcelImportPreviewRow[]) => {
+    if (!isAdmin || !excelImportPreview || isConfirmingExcelImport) return;
+    const hasPendingAction = reviewedRows.some(
+      (r) => r.resolution === 'import' || r.resolution === 'update'
+    );
+    if (!hasPendingAction) {
+      pushToast('warning', 'ยังไม่ได้เลือกรายการ', 'กรุณาเลือกอย่างน้อย 1 รายการเพื่อนำเข้าหรืออัปเดต');
+      return;
+    }
+
+    setIsConfirmingExcelImport(true);
+    setExcelImportProgressLabel('กำลังเตรียมข้อมูล...');
+    let didPartialWrite = false;
+    try {
+      const latestDocs = documentsRef.current;
+      const {
+        acceptedInserts,
+        acceptedUpdates,
+        skippedDuplicates,
+        unchangedUpdateSkippedCount,
+      } = finalizeExcelImportPlan(
+        reviewedRows,
+        excelImportPreview.importType,
+        excelImportPreview.yearStr,
+        latestDocs
+      );
+
+      if (acceptedInserts.length === 0 && acceptedUpdates.length === 0) {
+        pushToast(
+          'warning',
+          'ไม่มีรายการใหม่หรือรายการที่มีการเปลี่ยนแปลง',
+          'รายการซ้ำทั้งหมดถูกข้ามเพื่อป้องกันข้อมูลซ้ำในระบบ'
+        );
+        setExcelImportPreview(null);
+        return;
+      }
+
+      cancelInFlightRead();
+
+      if (acceptedInserts.length > 0) {
+        setExcelImportProgressLabel(`กำลังบันทึกข้อมูลใหม่ ${acceptedInserts.length} รายการ...`);
+        await callDriveApi({
+          action: 'insertBatch',
+          records: acceptedInserts,
+        });
+        didPartialWrite = true;
+      }
+
+      const appliedUpdatesById = new Map<string, SarabanDoc>();
+      for (let i = 0; i < acceptedUpdates.length; i++) {
+        const item = acceptedUpdates[i];
+        setExcelImportProgressLabel(
+          `กำลังอัปเดตข้อมูลเดิม ${i + 1}/${acceptedUpdates.length} รายการ...`
+        );
+        await callDriveApi({
+          action: 'update',
+          id: item.targetDocId,
+          type: item.docType,
+          updates: item.updates as Record<string, unknown>,
+        });
+        didPartialWrite = true;
+        appliedUpdatesById.set(String(item.targetDocId), item.updatedDoc);
+      }
+
+      const insertedDocs = acceptedInserts.map(mapRawRecordToDoc);
+      const updatedExistingDocs = documentsRef.current.map((doc) => {
+        const replacement = appliedUpdatesById.get(String(doc.id));
+        return replacement || doc;
+      });
+      const nextDocs = [...insertedDocs, ...updatedExistingDocs];
+      setDocuments(nextDocs);
+      saveDocsCache(nextDocs);
+      lastLoadTimeRef.current = Date.now();
+
+      const totalSkipped = skippedDuplicates.length + unchangedUpdateSkippedCount;
+      const summaryParts: string[] = [];
+      if (acceptedInserts.length > 0) {
+        summaryParts.push(`นำเข้าใหม่ ${acceptedInserts.length} รายการ`);
+      }
+      if (appliedUpdatesById.size > 0) {
+        summaryParts.push(`อัปเดตข้อมูลเดิม ${appliedUpdatesById.size} รายการ`);
+      }
+      if (totalSkipped > 0) {
+        summaryParts.push(`ข้ามซ้ำ ${totalSkipped} รายการ`);
+      }
+
+      setExcelImportPreview(null);
+      pushToast(
+        'success',
+        appliedUpdatesById.size > 0 && acceptedInserts.length === 0
+          ? 'อัปเดตข้อมูลจาก Excel สำเร็จ'
+          : 'นำเข้าข้อมูลจาก Excel สำเร็จ',
+        summaryParts.join(' · ')
+      );
+      await syncFromDrive({ force: true, silent: true });
+    } catch (err) {
+      if (didPartialWrite) {
+        void syncFromDrive({ force: true, silent: true });
+      }
+      pushToast(
+        'error',
+        'บันทึกข้อมูลจาก Excel ไม่สำเร็จ',
+        err instanceof Error ? err.message : 'กรุณาตรวจสอบการเชื่อมต่อและลองใหม่อีกครั้ง'
+      );
+    } finally {
+      setIsConfirmingExcelImport(false);
+      setExcelImportProgressLabel('');
     }
   };
 
@@ -2064,6 +2195,23 @@ export default function App() {
       <RegisterReportPrintModal
         report={registerReport}
         onClose={() => setRegisterReport(null)}
+      />
+
+      <ExcelImportReviewModal
+        preview={excelImportPreview}
+        nextIncomingRegNo={
+          excelImportPreview
+            ? getNextRegNoForYear(documents, 'incoming', excelImportPreview.yearStr)
+            : 1
+        }
+        isSubmitting={isConfirmingExcelImport}
+        submitProgressLabel={excelImportProgressLabel}
+        onClose={() => {
+          if (!isConfirmingExcelImport) {
+            setExcelImportPreview(null);
+          }
+        }}
+        onConfirmImport={handleConfirmExcelImport}
       />
 
       {/* In-App Toast Notifications */}
