@@ -94,7 +94,9 @@ const ACTIVE_TAB_STORAGE_KEY = 'esaraban_active_tab_v1';
 
 function loadSavedAuthSession(): { user: UserSession; isAuthenticated: boolean } {
   try {
-    const raw = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    // Clear legacy localStorage session so closing the browser always requires logging in again
+    localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+    const raw = sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY);
     if (!raw) return { user: ADMIN_USER, isAuthenticated: false };
     const parsed = JSON.parse(raw) as { role?: string };
     if (parsed?.role === 'admin') {
@@ -622,7 +624,8 @@ export default function App() {
     setIsAuthenticated(true);
     setShowRoleModal(false);
     try {
-      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ role: 'admin' }));
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ role: 'admin' }));
     } catch {}
     if (!wasAuthenticated) {
       setActiveTab('dashboard');
@@ -640,7 +643,8 @@ export default function App() {
     setIsAuthenticated(true);
     setShowRoleModal(false);
     try {
-      localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ role: 'staff' }));
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      sessionStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ role: 'staff' }));
     } catch {}
     if (!wasAuthenticated || activeTab === 'myInbox') {
       setActiveTab('dashboard');
@@ -658,6 +662,7 @@ export default function App() {
     setActiveTab('dashboard');
     try {
       localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      sessionStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
       sessionStorage.removeItem(ACTIVE_TAB_STORAGE_KEY);
     } catch {}
   };
