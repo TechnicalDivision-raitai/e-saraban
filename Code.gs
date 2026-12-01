@@ -62,6 +62,7 @@ const TAB_CONFIGS = {
       { key: 'status', label: 'สถานะ', width: 105, align: 'center' },
       { key: 'assignee', label: 'ผู้รับผิดชอบ', width: 110 },
       { key: 'due_date', label: 'กำหนดเสร็จ', width: 92, align: 'center' },
+      { key: '_ack', label: 'รับทราบ', width: 108, align: 'center' },
       { key: '_file', label: 'ไฟล์แนบ', width: 100, align: 'center' }
     ]
   },
@@ -77,6 +78,7 @@ const TAB_CONFIGS = {
       { key: 'status', label: 'สถานะ', width: 105, align: 'center' },
       { key: 'assignee', label: 'ผู้รับผิดชอบ', width: 115 },
       { key: 'due_date', label: 'กำหนดเสร็จ', width: 95, align: 'center' },
+      { key: '_ack', label: 'รับทราบ', width: 108, align: 'center' },
       { key: '_file', label: 'ไฟล์แนบ', width: 100, align: 'center' }
     ]
   },
@@ -93,6 +95,7 @@ const TAB_CONFIGS = {
       { key: 'subject', label: 'เรื่อง', width: 250, wrap: true },
       { key: 'status', label: 'สถานะ', width: 100, align: 'center' },
       { key: 'assignee', label: 'ผู้รับผิดชอบ', width: 105 },
+      { key: '_ack', label: 'รับทราบ', width: 108, align: 'center' },
       { key: '_file', label: 'ไฟล์แนบ', width: 95, align: 'center' }
     ]
   },
@@ -110,6 +113,7 @@ const TAB_CONFIGS = {
       { key: 'voucher_amount', label: 'จำนวนเงิน (บาท)', width: 115, align: 'right', currency: true },
       { key: 'voucher_maker', label: 'ผู้จัดทำ', width: 110 },
       { key: 'status', label: 'สถานะ', width: 95, align: 'center' },
+      { key: '_ack', label: 'รับทราบ', width: 108, align: 'center' },
       { key: '_file', label: 'ไฟล์แนบ', width: 90, align: 'center' }
     ]
   },
@@ -147,6 +151,43 @@ function getTypeConfig_(type) {
   return TAB_CONFIGS[type] || TAB_CONFIGS.incoming;
 }
 
+function ensureTypedSheetColumns_(sheet, cfg) {
+  if (!sheet || sheet.getLastRow() === 0) return;
+  const expectsAck = cfg.columns.some(function (c) { return c.key === '_ack'; });
+  if (!expectsAck) return;
+
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+
+  if (headers.indexOf('รับทราบ') !== -1) return;
+
+  const fileIdx = headers.indexOf('ไฟล์แนบ');
+  let ackColNum;
+  if (fileIdx !== -1) {
+    ackColNum = fileIdx + 1;
+    sheet.insertColumnBefore(ackColNum);
+  } else {
+    ackColNum = lastCol + 1;
+  }
+
+  sheet.getRange(1, ackColNum)
+    .setValue('รับทราบ')
+    .setBackground(cfg.headerColor || '#312E81')
+    .setFontColor('#FFFFFF')
+    .setFontWeight('bold')
+    .setFontSize(10)
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle');
+  sheet.setColumnWidth(ackColNum, 108);
+
+  const dataRowCount = Math.max(1, sheet.getMaxRows() - 1);
+  sheet.getRange(2, ackColNum, dataRowCount, 1)
+    .setHorizontalAlignment('center')
+    .setVerticalAlignment('middle');
+}
+
 function getOrCreateTypedSheet_(ss, type) {
   const cfg = getTypeConfig_(type);
   let sheet = ss.getSheetByName(cfg.sheetName);
@@ -163,6 +204,8 @@ function getOrCreateTypedSheet_(ss, type) {
     const labels = cfg.columns.map(function (c) { return c.label; });
     sheet.getRange(1, 1, 1, labels.length).setValues([labels]);
     applySheetDesign_(sheet, cfg);
+  } else {
+    ensureTypedSheetColumns_(sheet, cfg);
   }
   return sheet;
 }
@@ -401,21 +444,26 @@ function recordToSheetRow_(type, record) {
   });
 }
 
-function sheetRowToRecord_(type, rowValues, rowFormulas) {
+function sheetRowToRecord_(type, rowValues, rowFormulas, columnIndexMap) {
   const cfg = getTypeConfig_(type);
   const rec = { type: type };
 
   cfg.columns.forEach(function (col, idx) {
+    const colIdx = columnIndexMap
+      ? (columnIndexMap[col.label] !== undefined ? columnIndexMap[col.label] : -1)
+      : idx;
+    if (colIdx < 0 || colIdx >= rowValues.length) return;
+
     if (col.key === '_ack') {
-      const ack = parseAckDisplay_(rowValues[idx]);
+      const ack = parseAckDisplay_(rowValues[colIdx]);
       rec.ack_status = ack.ack_status;
       rec.ack_time = ack.ack_time;
     } else if (col.key === '_file') {
-      const file = parseFileCell_(rowValues[idx], rowFormulas[idx]);
+      const file = parseFileCell_(rowValues[colIdx], rowFormulas[colIdx]);
       rec.file_name = file.file_name;
       rec.file_url = file.file_url;
     } else {
-      rec[col.key] = formatCellDate_(rowValues[idx], col.key);
+      rec[col.key] = formatCellDate_(rowValues[colIdx], col.key);
     }
   });
 
@@ -430,8 +478,18 @@ function readTypedSheetRecords_(ss, type) {
   if (!sheet || sheet.getLastRow() <= 1) return [];
 
   const lastRow = sheet.getLastRow();
-  const colCount = cfg.columns.length;
-  const range = sheet.getRange(2, 1, lastRow - 1, colCount);
+  const lastCol = Math.max(1, sheet.getLastColumn());
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  const columnIndexMap = {};
+  headers.forEach(function (label, idx) {
+    if (label && columnIndexMap[label] === undefined) {
+      columnIndexMap[label] = idx;
+    }
+  });
+
+  const range = sheet.getRange(2, 1, lastRow - 1, lastCol);
   const values = range.getValues();
   const formulas = range.getFormulas();
   const records = [];
@@ -442,7 +500,7 @@ function readTypedSheetRecords_(ss, type) {
       return cell !== '' && cell !== null && cell !== undefined;
     });
     if (!hasData) continue;
-    records.push(sheetRowToRecord_(type, row, formulas[i]));
+    records.push(sheetRowToRecord_(type, row, formulas[i], columnIndexMap));
   }
   return records;
 }
@@ -544,6 +602,7 @@ function findRecordAcrossTabs_(ss, targetId, preferredType) {
     const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
     for (var r = 0; r < ids.length; r++) {
       if (String(ids[r][0]) === idStr) {
+        ensureTypedSheetColumns_(sheet, cfg);
         const rowNumber = r + 2;
         const range = sheet.getRange(rowNumber, 1, 1, cfg.columns.length);
         const rec = sheetRowToRecord_(typeKey, range.getValues()[0], range.getFormulas()[0]);
@@ -758,6 +817,7 @@ function doPost(e) {
       return jsonResponse_({
         status: 'success',
         id: targetId,
+        ackPersisted: true,
         driveTrash: driveTrashResult
       });
     }

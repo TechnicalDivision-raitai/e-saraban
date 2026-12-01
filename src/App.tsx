@@ -17,7 +17,11 @@ import { VouchersSummaryView } from './components/VouchersSummaryView';
 import {
   callDriveApi,
   fetchDocumentsFromDrive,
+  getAckOverride,
   loadDocsCache,
+  removeAckOverride,
+  restoreAckOverride,
+  saveAckOverride,
   saveDocsCache,
   uploadFileToDrive,
 } from './services/driveApi';
@@ -1022,9 +1026,12 @@ export default function App() {
         file_url: resolvedAttachments.fileData,
       };
 
+      const targetEditId = payload.editId;
+      const previousAckOverride = getAckOverride(targetEditId);
       if (statusChanged) {
         updates.ack_status = 'รับทราบแล้ว';
         updates.ack_time = statusUpdateTime;
+        saveAckOverride(targetEditId, 'รับทราบแล้ว', statusUpdateTime);
       }
 
       const nextDocs = documents.map((d) => {
@@ -1108,6 +1115,9 @@ export default function App() {
         () => {
           setDocuments(previousDocs);
           saveDocsCache(previousDocs);
+          if (statusChanged) {
+            restoreAckOverride(targetEditId, previousAckOverride);
+          }
         },
         'บันทึกการแก้ไขลง Google Drive ไม่สำเร็จ'
       );
@@ -1356,9 +1366,11 @@ export default function App() {
         'นำไฟล์แนบออกใน Google Drive ไม่สำเร็จ'
       );
     } else {
+      const previousAckOverride = getAckOverride(targetDoc.id);
       const nextDocs = documents.filter((d) => String(d.id) !== String(targetDoc.id));
       setDocuments(nextDocs);
       saveDocsCache(nextDocs);
+      removeAckOverride(targetDoc.id);
       setDeleteTargetDoc(null);
       setIsActionBusy(false);
       pushToast('success', 'ลบรายการสำเร็จ', 'ลบรายการเอกสารเรียบร้อยแล้ว');
@@ -1377,6 +1389,7 @@ export default function App() {
         () => {
           setDocuments(previousDocs);
           saveDocsCache(previousDocs);
+          restoreAckOverride(targetDoc.id, previousAckOverride);
         },
         'ลบรายการจาก Google Drive ไม่สำเร็จ'
       );
@@ -1386,6 +1399,7 @@ export default function App() {
   const handleAcknowledgeDoc = (doc: SarabanDoc) => {
     const ackTimeStr = formatThaiDateTime(new Date());
     const previousDocs = documents;
+    const previousAckOverride = getAckOverride(doc.id);
     const nextDocs = documents.map((d) =>
       String(d.id) === String(doc.id)
         ? { ...d, ackStatus: 'รับทราบแล้ว', ackTime: ackTimeStr }
@@ -1393,6 +1407,7 @@ export default function App() {
     );
     setDocuments(nextDocs);
     saveDocsCache(nextDocs);
+    saveAckOverride(doc.id, 'รับทราบแล้ว', ackTimeStr);
     pushToast('success', 'รับทราบงานแล้ว', `บันทึกเวลารับทราบ: ${ackTimeStr}`);
 
     enqueueBackgroundWrite(
@@ -1410,6 +1425,7 @@ export default function App() {
       () => {
         setDocuments(previousDocs);
         saveDocsCache(previousDocs);
+        restoreAckOverride(doc.id, previousAckOverride);
       },
       'บันทึกการรับทราบงานลง Google Drive ไม่สำเร็จ'
     );
@@ -1419,6 +1435,7 @@ export default function App() {
     if (!statusTargetDoc) return;
     const targetDoc = statusTargetDoc;
     const previousDocs = documents;
+    const previousAckOverride = getAckOverride(targetDoc.id);
     const updateTimeStr = formatThaiDateTime(new Date());
 
     const nextDocs = documents.map((d) =>
@@ -1433,6 +1450,7 @@ export default function App() {
     );
     setDocuments(nextDocs);
     saveDocsCache(nextDocs);
+    saveAckOverride(targetDoc.id, 'รับทราบแล้ว', updateTimeStr);
     setStatusTargetDoc(null);
     setIsActionBusy(false);
     pushToast('success', 'อัปเดตสถานะแล้ว', `สถานะใหม่: ${newStatus} (${updateTimeStr})`);
@@ -1453,6 +1471,7 @@ export default function App() {
       () => {
         setDocuments(previousDocs);
         saveDocsCache(previousDocs);
+        restoreAckOverride(targetDoc.id, previousAckOverride);
       },
       'อัปเดตสถานะใน Google Drive ไม่สำเร็จ'
     );
@@ -1509,9 +1528,11 @@ export default function App() {
       file_url: resolvedAttachments.fileData,
     };
 
+    const previousAckOverride = getAckOverride(payload.id);
     if (statusChanged) {
       updates.ack_status = 'รับทราบแล้ว';
       updates.ack_time = statusUpdateTime;
+      saveAckOverride(payload.id, 'รับทราบแล้ว', statusUpdateTime);
     }
 
     const nextDocs = documents.map((d) => {
@@ -1580,6 +1601,9 @@ export default function App() {
         setDocuments(previousDocs);
         saveDocsCache(previousDocs);
         setDetailDoc(previousDetail);
+        if (statusChanged) {
+          restoreAckOverride(payload.id, previousAckOverride);
+        }
       },
       'บันทึกข้อมูลเพิ่มเติมลง Google Drive ไม่สำเร็จ'
     );

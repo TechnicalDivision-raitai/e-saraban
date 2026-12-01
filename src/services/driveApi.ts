@@ -16,6 +16,96 @@ const SUPERSEDED_SCRIPT_URL =
 const SCRIPT_URL_STORAGE_KEY = 'esaraban_apps_script_url_v1';
 const DOCS_CACHE_KEY = 'esaraban_docs_cache_v1';
 const DOCS_BACKUP_KEY = 'esaraban_docs_backup_v1';
+const ACK_OVERRIDES_KEY = 'esaraban_ack_records_v1';
+
+export interface AckOverrideEntry {
+  ackStatus: string;
+  ackTime: string;
+  updatedAt: number;
+}
+
+export function loadAckOverrides(): Record<string, AckOverrideEntry> {
+  try {
+    const raw = localStorage.getItem(ACK_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, AckOverrideEntry>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getAckOverride(docId: string | number): AckOverrideEntry | null {
+  const map = loadAckOverrides();
+  return map[String(docId)] || null;
+}
+
+export function saveAckOverride(
+  docId: string | number,
+  ackStatus: string,
+  ackTime: string
+): void {
+  try {
+    const map = loadAckOverrides();
+    map[String(docId)] = {
+      ackStatus,
+      ackTime: ackTime || '-',
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(ACK_OVERRIDES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function restoreAckOverride(
+  docId: string | number,
+  previous: AckOverrideEntry | null
+): void {
+  try {
+    const map = loadAckOverrides();
+    if (previous) {
+      map[String(docId)] = previous;
+    } else {
+      delete map[String(docId)];
+    }
+    localStorage.setItem(ACK_OVERRIDES_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+export function removeAckOverride(docId: string | number): void {
+  try {
+    const map = loadAckOverrides();
+    if (Object.prototype.hasOwnProperty.call(map, String(docId))) {
+      delete map[String(docId)];
+      localStorage.setItem(ACK_OVERRIDES_KEY, JSON.stringify(map));
+    }
+  } catch {}
+}
+
+export function applyAckOverridesToDocs(docs: SarabanDoc[]): SarabanDoc[] {
+  const overrides = loadAckOverrides();
+  if (!overrides || Object.keys(overrides).length === 0) return docs;
+
+  let changed = false;
+  const next = docs.map((doc) => {
+    const entry = overrides[String(doc.id)];
+    if (!entry || entry.ackStatus !== 'รับทราบแล้ว') return doc;
+
+    const serverAcked = doc.ackStatus === 'รับทราบแล้ว';
+    const hasServerTime = Boolean(doc.ackTime && doc.ackTime !== '-');
+    if (serverAcked && hasServerTime) {
+      return doc;
+    }
+
+    changed = true;
+    return {
+      ...doc,
+      ackStatus: 'รับทราบแล้ว',
+      ackTime: hasServerTime ? doc.ackTime : entry.ackTime || doc.ackTime,
+    };
+  });
+
+  return changed ? next : docs;
+}
 
 export function getConfiguredScriptUrl(): string {
   try {
@@ -55,7 +145,7 @@ export function loadDocsCache(): SarabanDoc[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as { docs?: SarabanDoc[] };
     if (parsed && Array.isArray(parsed.docs)) {
-      return normalizeMemoDocNumbers(parsed.docs);
+      return applyAckOverridesToDocs(normalizeMemoDocNumbers(parsed.docs));
     }
   } catch {}
   return [];
@@ -224,7 +314,7 @@ export async function fetchDocumentsFromDrive(
       if (!parsed || parsed.status !== 'success') {
         throw new Error(parsed?.message || 'ไม่สามารถดึงข้อมูลจาก Google Drive ได้');
       }
-      const docs = parseDriveListPayload(parsed);
+      const docs = applyAckOverridesToDocs(parseDriveListPayload(parsed));
       if (!overrideUrl && docs.length === 0 && scriptUrl !== DEFAULT_APPS_SCRIPT_URL) {
         const defaultDocs = await fetchDocumentsFromDrive(signal, DEFAULT_APPS_SCRIPT_URL);
         if (defaultDocs.length > 0) {
