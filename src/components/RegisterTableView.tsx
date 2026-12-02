@@ -2,8 +2,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  CheckCircle2,
-  Clock,
   Download,
   Eye,
   FileDown,
@@ -15,16 +13,10 @@ import {
   Search,
   Trash2,
   X,
-  XCircle,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SarabanProcurementSyncRecord } from '../services/procurementSyncApi';
-import {
-  formatProcurementDisplayTitle,
-  getProcurementQueueStatusMeta,
-} from '../services/procurementSyncApi';
 import type { SarabanProjectSyncRecord } from '../services/projectSyncApi';
-import { getQueueStatusMeta } from '../services/projectSyncApi';
 import type { DocType, SarabanDoc, SortState, TabId, UserSession } from '../types/saraban';
 import { TAB_TITLES } from '../types/saraban';
 import {
@@ -94,8 +86,6 @@ interface RegisterTableViewProps {
 export function RegisterTableView({
   tabId,
   documents,
-  projectSyncMap = {},
-  procurementSyncMap = {},
   currentUser,
   isLoading,
   loadError,
@@ -382,83 +372,6 @@ export function RegisterTableView({
           )}
         </button>
       </th>
-    );
-  };
-
-  const renderProjectSyncTag = (doc: SarabanDoc) => {
-    const rec = projectSyncMap[String(doc.id)];
-    const procRec = procurementSyncMap[String(doc.id)];
-    if (!rec && !procRec) return null;
-
-    return (
-      <div className="mt-1 flex flex-wrap items-center gap-1.5">
-        {rec && (() => {
-          const statusMeta = getQueueStatusMeta(rec.queueStatus);
-          const reasonText =
-            statusMeta.status === 'rejected' && rec.rejectReason ? ` (${rec.rejectReason})` : '';
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onViewDoc(doc);
-              }}
-              title={`ระบบงานโครงการ: [${rec.projectCode}] ${rec.projectName} · สถานะ: ${statusMeta.label}${reasonText} — คลิกเพื่อดูรายละเอียด/เช็คสถานะ/ลบคิว`}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold tabular-nums transition-colors ${statusMeta.badgeClass}`}
-            >
-              {statusMeta.status === 'approved' ? (
-                <CheckCircle2 className="w-3 h-3 shrink-0" />
-              ) : statusMeta.status === 'rejected' ? (
-                <XCircle className="w-3 h-3 shrink-0" />
-              ) : (
-                <Clock className="w-3 h-3 shrink-0" />
-              )}
-              <span>
-                โครงการ · {statusMeta.shortLabel}: {rec.queueId}
-              </span>
-            </button>
-          );
-        })()}
-
-        {procRec && (() => {
-          const statusMeta = getProcurementQueueStatusMeta(procRec.queueStatus);
-          const reasonText =
-            statusMeta.status === 'rejected' && procRec.rejectReason
-              ? ` (${procRec.rejectReason})`
-              : '';
-          const reviewerText =
-            statusMeta.status === 'approved' && procRec.reviewedBy
-              ? ` · ผู้ตรวจ: ${procRec.reviewedBy}`
-              : '';
-          return (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onViewDoc(doc);
-              }}
-              title={`ระบบจัดซื้อจัดจ้าง: ${formatProcurementDisplayTitle({
-                name: procRec.procurementName,
-                projectCode: procRec.projectCode,
-                procurementId: procRec.procurementId,
-                fiscalYear: procRec.fiscalYear,
-              })} · สถานะ: ${statusMeta.label}${reviewerText}${reasonText} — คลิกเพื่อดูรายละเอียด/เช็คสถานะ/แก้ไขส่งใหม่`}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-bold tabular-nums transition-colors ${statusMeta.badgeClass}`}
-            >
-              {statusMeta.status === 'approved' ? (
-                <CheckCircle2 className="w-3 h-3 shrink-0" />
-              ) : statusMeta.status === 'rejected' ? (
-                <XCircle className="w-3 h-3 shrink-0" />
-              ) : (
-                <Clock className="w-3 h-3 shrink-0" />
-              )}
-              <span>
-                {statusMeta.shortLabel}: {procRec.queueId}
-              </span>
-            </button>
-          );
-        })()}
-      </div>
     );
   };
 
@@ -990,7 +903,6 @@ export function RegisterTableView({
                             {d.type === 'vouchers' ? d.voucherProject || '-' : d.subject || '-'}
                           </div>
                           <div className="text-xs text-slate-500">{getPartyLabel(d)}</div>
-                          {renderProjectSyncTag(d)}
                         </td>
                         <td
                           className="p-3.5 text-center"
@@ -1106,7 +1018,6 @@ export function RegisterTableView({
                         <td className="p-3.5 max-w-md">
                           <div className="font-semibold text-slate-900">{d.subject || '-'}</div>
                           <div className="text-xs text-slate-500">ผู้รับ: {d.sender || '-'}</div>
-                          {renderProjectSyncTag(d)}
                         </td>
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
@@ -1142,7 +1053,6 @@ export function RegisterTableView({
                         </td>
                         <td className="p-3.5 font-semibold text-slate-900">
                           <div>{d.subject || '-'}</div>
-                          {renderProjectSyncTag(d)}
                         </td>
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
@@ -1184,7 +1094,6 @@ export function RegisterTableView({
                             เรื่อง: {d.subject || '-'}
                           </div>
                           <div className="text-xs text-slate-600">เรียน: {d.sender || '-'}</div>
-                          {renderProjectSyncTag(d)}
                         </td>
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
@@ -1244,7 +1153,6 @@ export function RegisterTableView({
                           <div className="font-semibold text-slate-900">
                             {d.voucherProject || '-'}
                           </div>
-                          {renderProjectSyncTag(d)}
                         </td>
                         <td className="p-3.5 text-slate-800">{d.voucherPayee || '-'}</td>
                         <td className="p-3.5 text-right font-bold text-[#574F7D] tabular-nums whitespace-nowrap">
@@ -1312,7 +1220,6 @@ export function RegisterTableView({
                           {d.subject || d.formName || d.voucherProject || '-'}
                         </div>
                         <div className="text-xs text-slate-500 mt-0.5">{getPartyLabel(d)}</div>
-                        {renderProjectSyncTag(d)}
                       </td>
                       <td className="px-2.5 py-3 text-center whitespace-nowrap">
                         <div className="inline-flex flex-col items-center gap-1">
