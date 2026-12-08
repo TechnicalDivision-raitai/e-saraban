@@ -941,6 +941,16 @@ export function RegisterTableView({
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => onEditDoc(d)}
+                                title="แก้ไข"
+                                className="w-8 h-8 rounded-lg border border-[#F59E0B] bg-[#FEF3C7] hover:bg-[#D97706] text-[#92400E] hover:text-white inline-flex items-center justify-center transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             <button
                               type="button"
                               onClick={() => onUpdateStatusDoc(d)}
