@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Loader2,
   RefreshCw,
@@ -72,9 +73,11 @@ export function ProcurementSyncPanel({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [allowModifySynced, setAllowModifySynced] = useState(false);
   const [confirmDeleteQueue, setConfirmDeleteQueue] = useState(false);
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
 
   useEffect(() => {
     setConfirmDeleteQueue(false);
+    setDetailsExpanded(false);
   }, [existingSync?.queueId]);
 
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -264,7 +267,7 @@ export function ProcurementSyncPanel({
   };
 
   return (
-    <div className="p-4 rounded-xl border border-[#99F6E4] bg-[#F0FDFA]/65 space-y-3.5">
+    <div className="p-3.5 rounded-xl border border-[#99F6E4] bg-[#F0FDFA]/65 space-y-3">
       {/* Header & Toggle */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
@@ -287,25 +290,41 @@ export function ProcurementSyncPanel({
         </label>
 
         {existingSync && statusMeta && (
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
-          >
-            {statusMeta.status === 'approved' ? (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-            ) : statusMeta.status === 'rejected' ? (
-              <XCircle className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-            )}
-            <span>
-              {statusMeta.shortLabel}: {existingSync.queueId}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold tabular-nums ${statusMeta.badgeClass}`}
+            >
+              {statusMeta.status === 'approved' ? (
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+              ) : statusMeta.status === 'rejected' ? (
+                <XCircle className="w-3.5 h-3.5 shrink-0" />
+              ) : (
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>
+                {statusMeta.shortLabel}: {existingSync.queueId}
+              </span>
             </span>
-          </span>
+
+            <button
+              type="button"
+              aria-expanded={detailsExpanded}
+              onClick={() => setDetailsExpanded((prev) => !prev)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#99F6E4] bg-white hover:bg-[#CCFBF1] text-[#134E4A] text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>{detailsExpanded ? 'ซ่อนรายละเอียด' : 'ดูรายละเอียด'}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                  detailsExpanded ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          </div>
         )}
       </div>
 
-      {/* Synced Summary Banner */}
-      {existingSync && statusMeta && (
+      {/* Synced Summary Banner (Collapsible) */}
+      {existingSync && statusMeta && detailsExpanded && (
         <div className={`p-3.5 rounded-xl border text-xs space-y-2.5 ${statusMeta.bannerClass}`}>
           <div className="flex flex-wrap items-start justify-between gap-2.5">
             <div className="space-y-1 min-w-0 flex-1">
