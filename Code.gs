@@ -136,6 +136,7 @@ function onOpen() {
       .createMenu('e-Saraban')
       .addItem('สร้างและจัดรูปแบบแท็บทั้ง 6 ประเภท', 'setupAllFormattedTabs')
       .addItem('ย้ายข้อมูลจากแท็บ Documents เดิมมาจัดหน้าใหม่', 'migrateLegacyDocumentsToTabs')
+      .addItem('จัดระเบียบไฟล์แนบเข้าโฟลเดอร์แยกประเภท/ปี', 'organizeExistingDriveFiles')
       .addToUi();
   } catch (e) {}
 }
@@ -260,6 +261,41 @@ function getOrCreateFolder_() {
   return DriveApp.createFolder(DEFAULT_FOLDER_NAME);
 }
 
+function getOrCreateChildFolder_(parentFolder, folderName) {
+  const cleanName = String(folderName || '').trim();
+  if (!cleanName) return parentFolder;
+  const existing = parentFolder.getFoldersByName(cleanName);
+  if (existing.hasNext()) {
+    return existing.next();
+  }
+  return parentFolder.createFolder(cleanName);
+}
+
+function normalizeFiscalFolderName_(rawFiscalYear) {
+  const raw = String(rawFiscalYear || '').trim();
+  if (!raw) {
+    const now = new Date();
+    const bkkYear = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy'));
+    const bkkMonth = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'MM'));
+    const fy = bkkYear + 543 + (bkkMonth >= 10 ? 1 : 0);
+    return 'ปี ' + fy;
+  }
+  const cleaned = raw.replace(/^ปีงบประมาณ\s*/, '').replace(/^ปี\s*/, '').trim();
+  return 'ปี ' + cleaned;
+}
+
+function getOrCreateUploadTargetFolder_(docType, rawFiscalYear) {
+  const rootFolder = getOrCreateFolder_();
+  const typeKey = String(docType || '').trim();
+  if (!typeKey || !TAB_CONFIGS[typeKey]) {
+    return rootFolder;
+  }
+  const typeFolderName = TAB_CONFIGS[typeKey].sheetName;
+  const typeFolder = getOrCreateChildFolder_(rootFolder, typeFolderName);
+  const fiscalFolderName = normalizeFiscalFolderName_(rawFiscalYear);
+  return getOrCreateChildFolder_(typeFolder, fiscalFolderName);
+}
+
 function extractDriveFileId_(rawUrl) {
   const text = String(rawUrl || '').trim();
   if (!text) return '';
@@ -313,11 +349,27 @@ function expandMultiAttachmentUrls_(rawInput) {
   return urls;
 }
 
+function isFolderOrDescendant_(folder, targetFolderId, depth, visited) {
+  if (!folder || depth > 4) return false;
+  var id = folder.getId();
+  if (id === targetFolderId) return true;
+  if (visited[id]) return false;
+  visited[id] = true;
+  var parents = folder.getParents();
+  while (parents.hasNext()) {
+    if (isFolderOrDescendant_(parents.next(), targetFolderId, depth + 1, visited)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function isFileInsideFolder_(file, targetFolderId) {
   try {
+    var visited = {};
     var parents = file.getParents();
     while (parents.hasNext()) {
-      if (parents.next().getId() === targetFolderId) {
+      if (isFolderOrDescendant_(parents.next(), targetFolderId, 0, visited)) {
         return true;
       }
     }
@@ -375,6 +427,186 @@ function trashDriveFilesByUrls_(rawUrls) {
     skippedCount: skippedCount,
     results: results
   };
+}
+
+function normalizeThaiDigits_(text) {
+  var thai = '๐๑๒๓๔๕๖๗๘๙';
+  return String(text || '').replace(/[๐-๙]/g, function (ch) {
+    var idx = thai.indexOf(ch);
+    return idx >= 0 ? String(idx) : ch;
+  });
+}
+
+function parseRecordDateYearMonth_(rawVal) {
+  if (!rawVal) return null;
+  if (Object.prototype.toString.call(rawVal) === '[object Date]' && !isNaN(rawVal.getTime())) {
+    var y = Number(Utilities.formatDate(rawVal, 'Asia/Bangkok', 'yyyy'));
+    var m = Number(Utilities.formatDate(rawVal, 'Asia/Bangkok', 'MM'));
+    return { ceYear: y > 2400 ? y - 543 : y, month: m };
+  }
+  var text = normalizeThaiDigits_(rawVal).trim();
+  if (!text || text === '-') return null;
+
+  var m1 = text.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (m1) {
+    var y1 = Number(m1[1]);
+    return { ceYear: y1 > 2400 ? y1 - 543 : y1, month: Number(m1[2]) };
+  }
+  var m2 = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+  if (m2) {
+    var y2 = Number(m2[3]);
+    return { ceYear: y2 > 2400 ? y2 - 543 : y2, month: Number(m2[2]) };
+  }
+  return null;
+}
+
+function resolveRecordFolderYear_(rec, type) {
+  var cleanYear = normalizeThaiDigits_(rec.year_str).trim();
+  if (/^\d{4}$/.test(cleanYear)) {
+    return cleanYear;
+  }
+
+  var isCalendarType = (type === 'incoming' || type === 'outgoing' || type === 'orders');
+  var candidates = type === 'vouchers'
+    ? [rec.voucher_date, rec.doc_date, rec.receive_date]
+    : (type === 'incoming'
+      ? [rec.receive_date, rec.doc_date]
+      : [rec.doc_date, rec.receive_date, rec.voucher_date]);
+
+  for (var i = 0; i < candidates.length; i++) {
+    var parsed = parseRecordDateYearMonth_(candidates[i]);
+    if (parsed && !isNaN(parsed.ceYear) && !isNaN(parsed.month)) {
+      if (isCalendarType) {
+        return String(parsed.ceYear + 543);
+      }
+      return String(parsed.ceYear + 543 + (parsed.month >= 10 ? 1 : 0));
+    }
+  }
+
+  var now = new Date();
+  var nowY = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy'));
+  var nowM = Number(Utilities.formatDate(now, 'Asia/Bangkok', 'MM'));
+  if (isCalendarType) {
+    return String(nowY + 543);
+  }
+  return String(nowY + 543 + (nowM >= 10 ? 1 : 0));
+}
+
+function hasDirectParentFolder_(file, targetFolderId) {
+  try {
+    var parents = file.getParents();
+    while (parents.hasNext()) {
+      if (parents.next().getId() === targetFolderId) {
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
+function organizeDriveFolders_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var rootFolder = getOrCreateFolder_();
+  var rootFolderId = rootFolder.getId();
+  var records = readAllRecords_(ss);
+
+  var folderCache = {};
+  var seenFileIds = {};
+  var totalDriveFiles = 0;
+  var movedCount = 0;
+  var alreadyInPlaceCount = 0;
+  var skippedOutsideCount = 0;
+  var skippedNonDriveCount = 0;
+  var errorCount = 0;
+  var folderCounts = {};
+
+  records.forEach(function (rec) {
+    var type = String(rec.type || '').trim();
+    if (!type || !TAB_CONFIGS[type]) return;
+
+    var urls = expandMultiAttachmentUrls_(rec.file_url);
+    if (urls.length === 0) return;
+
+    var targetFolder = null;
+    var folderPathLabel = '';
+
+    urls.forEach(function (url) {
+      var fileId = extractDriveFileId_(url);
+      if (!fileId) {
+        skippedNonDriveCount++;
+        return;
+      }
+      if (seenFileIds[fileId]) return;
+      seenFileIds[fileId] = true;
+      totalDriveFiles++;
+
+      try {
+        var file = DriveApp.getFileById(fileId);
+        if (!isFileInsideFolder_(file, rootFolderId)) {
+          skippedOutsideCount++;
+          return;
+        }
+
+        if (!targetFolder) {
+          var folderYear = resolveRecordFolderYear_(rec, type);
+          var cacheKey = type + ':' + folderYear;
+          if (!folderCache[cacheKey]) {
+            folderCache[cacheKey] = getOrCreateUploadTargetFolder_(type, folderYear);
+          }
+          targetFolder = folderCache[cacheKey];
+          folderPathLabel = TAB_CONFIGS[type].sheetName + '/' + targetFolder.getName();
+        }
+
+        var targetFolderId = targetFolder.getId();
+        if (hasDirectParentFolder_(file, targetFolderId)) {
+          alreadyInPlaceCount++;
+          return;
+        }
+
+        file.moveTo(targetFolder);
+        movedCount++;
+        folderCounts[folderPathLabel] = (folderCounts[folderPathLabel] || 0) + 1;
+      } catch (err) {
+        errorCount++;
+      }
+    });
+  });
+
+  return {
+    totalRecords: records.length,
+    totalDriveFiles: totalDriveFiles,
+    movedCount: movedCount,
+    alreadyInPlaceCount: alreadyInPlaceCount,
+    skippedOutsideCount: skippedOutsideCount,
+    skippedNonDriveCount: skippedNonDriveCount,
+    errorCount: errorCount,
+    folderCounts: folderCounts
+  };
+}
+
+function organizeExistingDriveFiles() {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  var res;
+  try {
+    res = organizeDriveFolders_();
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+
+  var msg = [
+    'จัดระเบียบไฟล์แนบเข้าโฟลเดอร์แยกประเภท/ปี เรียบร้อยแล้ว',
+    '• ย้ายเข้าโฟลเดอร์ใหม่: ' + res.movedCount + ' ไฟล์',
+    '• อยู่ในโฟลเดอร์ที่ถูกต้องแล้ว: ' + res.alreadyInPlaceCount + ' ไฟล์',
+    '• ข้ามไฟล์ภายนอกโฟลเดอร์ระบบ: ' + res.skippedOutsideCount + ' ไฟล์',
+    '• ผิดพลาด / ไม่พบไฟล์: ' + res.errorCount + ' ไฟล์'
+  ].join('\n');
+
+  try {
+    SpreadsheetApp.getUi().alert('จัดระเบียบโฟลเดอร์ Google Drive', msg, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (uiErr) {}
+
+  return res;
 }
 
 function formatCellDate_(val, key) {
@@ -689,7 +921,19 @@ function doPost(e) {
       if (!payload.fileData || !payload.fileName) {
         return jsonResponse_({ status: 'error', message: 'ไม่พบข้อมูลไฟล์สำหรับอัปโหลด' });
       }
-      const folder = getOrCreateFolder_();
+      var docType = payload.docType || payload.type || '';
+      var fiscalYear = payload.fiscalYear || '';
+      var folder;
+      if (docType && TAB_CONFIGS[docType]) {
+        lock.waitLock(15000);
+        try {
+          folder = getOrCreateUploadTargetFolder_(docType, fiscalYear);
+        } finally {
+          try { lock.releaseLock(); } catch (lockErr) {}
+        }
+      } else {
+        folder = getOrCreateFolder_();
+      }
       const decoded = Utilities.base64Decode(payload.fileData);
       const mimeType = payload.mimeType || 'application/octet-stream';
       const blob = Utilities.newBlob(decoded, mimeType, payload.fileName);
@@ -703,7 +947,8 @@ function doPost(e) {
         status: 'success',
         fileId: file.getId(),
         fileName: file.getName(),
-        fileUrl: file.getUrl()
+        fileUrl: file.getUrl(),
+        folderName: folder.getName()
       });
     }
 
@@ -726,6 +971,21 @@ function doPost(e) {
       setupAllFormattedTabs();
       const res = migrateLegacyDocumentsToTabs();
       return jsonResponse_({ status: 'success', migrated: res.migrated });
+    }
+
+    if (action === 'organizeDriveFolders') {
+      const res = organizeDriveFolders_();
+      return jsonResponse_({
+        status: 'success',
+        totalRecords: res.totalRecords,
+        totalDriveFiles: res.totalDriveFiles,
+        movedCount: res.movedCount,
+        alreadyInPlaceCount: res.alreadyInPlaceCount,
+        skippedOutsideCount: res.skippedOutsideCount,
+        skippedNonDriveCount: res.skippedNonDriveCount,
+        errorCount: res.errorCount,
+        folderCounts: res.folderCounts
+      });
     }
 
     if (action === 'insert') {

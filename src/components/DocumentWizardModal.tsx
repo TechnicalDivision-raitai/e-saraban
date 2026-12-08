@@ -259,31 +259,38 @@ export function DocumentWizardModal({
     setTrashRemovedDriveFiles(true);
 
     if (editingDoc) {
+      const toText = (val: unknown, fallback = ''): string => {
+        if (val === undefined || val === null) return fallback;
+        const text = String(val);
+        return text === '' ? fallback : text;
+      };
       const t = (editingDoc.type as DocType) || 'incoming';
+      const rawCentralRegNo = toText(editingDoc.centralRegNo);
+      const rawReceiveDate = toText(editingDoc.receiveDate);
       setStep(2);
       setDocType(t);
-      setYearStr(editingDoc.yearStr || getCurrentYearForType(t));
-      setCentralRegNo(editingDoc.centralRegNo === '-' ? '' : editingDoc.centralRegNo || '');
-      setReceiveDate(editingDoc.receiveDate === '-' ? '' : editingDoc.receiveDate || '');
-      setSender(editingDoc.sender || '');
-      setUrgency(editingDoc.urgency || 'ปกติ');
-      setDocNumber(editingDoc.docNumber || '');
-      setDocDate(editingDoc.docDate || '');
+      setYearStr(toText(editingDoc.yearStr, getCurrentYearForType(t)));
+      setCentralRegNo(rawCentralRegNo.trim() === '-' ? '' : rawCentralRegNo);
+      setReceiveDate(rawReceiveDate.trim() === '-' ? '' : rawReceiveDate);
+      setSender(toText(editingDoc.sender));
+      setUrgency(toText(editingDoc.urgency, 'ปกติ'));
+      setDocNumber(toText(editingDoc.docNumber));
+      setDocDate(toText(editingDoc.docDate));
       setIsDocDateManual(Boolean(editingDoc.docDate));
-      setSubject(editingDoc.subject || '');
-      setStatus(editingDoc.status || 'ลงรับแล้ว');
-      setAssignee(editingDoc.assignee || 'นิศาชล คงดี');
-      setDueDate(editingDoc.dueDate || '');
-      setMemoWork(editingDoc.memoWork || '');
-      setFormCode(editingDoc.formCode || '');
-      setFormName(editingDoc.formName || '');
-      setVoucherDate(editingDoc.voucherDate || '');
-      setVoucherMaker(editingDoc.voucherMaker || '');
-      setVoucherNo(editingDoc.voucherNo || '');
-      setVoucherCategory(editingDoc.voucherCategory || '');
-      setVoucherPayee(editingDoc.voucherPayee || '');
+      setSubject(toText(editingDoc.subject));
+      setStatus(toText(editingDoc.status, 'ลงรับแล้ว'));
+      setAssignee(toText(editingDoc.assignee, 'นิศาชล คงดี'));
+      setDueDate(toText(editingDoc.dueDate));
+      setMemoWork(toText(editingDoc.memoWork));
+      setFormCode(toText(editingDoc.formCode));
+      setFormName(toText(editingDoc.formName));
+      setVoucherDate(toText(editingDoc.voucherDate));
+      setVoucherMaker(toText(editingDoc.voucherMaker));
+      setVoucherNo(toText(editingDoc.voucherNo));
+      setVoucherCategory(toText(editingDoc.voucherCategory));
+      setVoucherPayee(toText(editingDoc.voucherPayee));
       setVoucherAmount(editingDoc.voucherAmount ? String(editingDoc.voucherAmount) : '');
-      setVoucherProject(editingDoc.voucherProject || '');
+      setVoucherProject(toText(editingDoc.voucherProject));
       const existingRecord = projectSyncMap[String(editingDoc.id)];
       const baseSync = createDefaultProjectSync(
         t,
@@ -671,39 +678,39 @@ export function DocumentWizardModal({
 
   const validateStep2 = (): string | null => {
     if (docType === 'incoming') {
-      if (!centralRegNo.trim()) return 'กรุณาระบุเลขที่รับส่วนกลาง';
+      if (!String(centralRegNo ?? '').trim()) return 'กรุณาระบุเลขที่รับส่วนกลาง';
       if (!receiveDate) return 'กรุณาระบุวันที่ลงรับ';
-      if (!sender.trim()) return 'กรุณาระบุผู้ส่ง / หน่วยงานต้นสังกัด';
-      if (!docNumber.trim()) return 'กรุณาระบุเลขที่หนังสือ';
+      if (!String(sender ?? '').trim()) return 'กรุณาระบุผู้ส่ง / หน่วยงานต้นสังกัด';
+      if (!String(docNumber ?? '').trim()) return 'กรุณาระบุเลขที่หนังสือ';
       if (!docDate) return 'กรุณาระบุลงวันที่';
-      if (!subject.trim()) return 'กรุณาระบุเรื่องหนังสือ';
+      if (!String(subject ?? '').trim()) return 'กรุณาระบุเรื่องหนังสือ';
     } else if (docType === 'outgoing') {
-      if (!docNumber.trim()) return 'กรุณาระบุเลขที่หนังสือส่ง';
+      if (!String(docNumber ?? '').trim()) return 'กรุณาระบุเลขที่หนังสือส่ง';
       if (!docDate) return 'กรุณาระบุลงวันที่';
-      if (!subject.trim()) return 'กรุณาระบุเรื่องหนังสือส่ง';
-      if (!sender.trim()) return 'กรุณาระบุผู้รับ / หน่วยงานรับ';
+      if (!String(subject ?? '').trim()) return 'กรุณาระบุเรื่องหนังสือส่ง';
+      if (!String(sender ?? '').trim()) return 'กรุณาระบุผู้รับ / หน่วยงานรับ';
     } else if (docType === 'orders') {
-      if (!docNumber.trim()) return 'กรุณาระบุเลขที่คำสั่ง';
+      if (!String(docNumber ?? '').trim()) return 'กรุณาระบุเลขที่คำสั่ง';
       if (!docDate) return 'กรุณาระบุลงวันที่';
-      if (!subject.trim()) return 'กรุณาระบุเรื่องคำสั่ง';
+      if (!String(subject ?? '').trim()) return 'กรุณาระบุเรื่องคำสั่ง';
     } else if (docType === 'memos') {
-      if (!memoWork.trim()) return 'กรุณาระบุประเภทงาน';
+      if (!String(memoWork ?? '').trim()) return 'กรุณาระบุประเภทงาน';
       if (!docDate) return 'กรุณาระบุลงวันที่';
-      if (!autoMemoDocNumber.trim()) return 'กรุณาระบุเลขที่บันทึก';
-      if (!sender.trim()) return 'กรุณาระบุช่องเรียน';
-      if (!subject.trim()) return 'กรุณาระบุเรื่องบันทึกข้อความ';
+      if (!String(autoMemoDocNumber ?? '').trim()) return 'กรุณาระบุเลขที่บันทึก';
+      if (!String(sender ?? '').trim()) return 'กรุณาระบุช่องเรียน';
+      if (!String(subject ?? '').trim()) return 'กรุณาระบุเรื่องบันทึกข้อความ';
     } else if (docType === 'forms') {
-      if (!memoWork.trim()) return 'กรุณาระบุงาน';
-      if (!formCode.trim()) return 'กรุณาระบุเลขที่แบบ';
-      if (!formName.trim()) return 'กรุณาระบุชื่อแบบฟอร์ม';
+      if (!String(memoWork ?? '').trim()) return 'กรุณาระบุงาน';
+      if (!String(formCode ?? '').trim()) return 'กรุณาระบุเลขที่แบบ';
+      if (!String(formName ?? '').trim()) return 'กรุณาระบุชื่อแบบฟอร์ม';
     } else if (docType === 'vouchers') {
       if (!voucherDate) return 'กรุณาระบุวันที่จัดทำ';
-      if (!voucherMaker.trim()) return 'กรุณาระบุผู้จัดทำฎีกา';
-      if (!voucherNo.trim()) return 'กรุณาระบุเลขที่ผู้เบิก';
-      if (!voucherCategory.trim()) return 'กรุณาระบุประเภทฎีกา';
-      if (!voucherPayee.trim()) return 'กรุณาระบุผู้รับเงิน';
+      if (!String(voucherMaker ?? '').trim()) return 'กรุณาระบุผู้จัดทำฎีกา';
+      if (!String(voucherNo ?? '').trim()) return 'กรุณาระบุเลขที่ผู้เบิก';
+      if (!String(voucherCategory ?? '').trim()) return 'กรุณาระบุประเภทฎีกา';
+      if (!String(voucherPayee ?? '').trim()) return 'กรุณาระบุผู้รับเงิน';
       if (!voucherAmount || Number.isNaN(Number(voucherAmount))) return 'กรุณาระบุจำนวนเงินขอเบิก';
-      if (!voucherProject.trim()) return 'กรุณาระบุชื่อโครงการ';
+      if (!String(voucherProject ?? '').trim()) return 'กรุณาระบุชื่อโครงการ';
     }
     return null;
   };
@@ -768,27 +775,30 @@ export function DocumentWizardModal({
     return {
       editId: editingDoc ? editingDoc.id : null,
       type: docType,
-      yearStr,
-      centralRegNo: centralRegNo.trim(),
+      yearStr: String(yearStr ?? ''),
+      centralRegNo: String(centralRegNo ?? '').trim(),
       receiveDate,
       sender: normalizeWhitespace(sender),
       urgency,
-      docNumber: docType === 'memos' ? autoMemoDocNumber.trim() : docNumber.trim(),
+      docNumber:
+        docType === 'memos'
+          ? String(autoMemoDocNumber ?? '').trim()
+          : String(docNumber ?? '').trim(),
       docDate: docType === 'memos' ? docDate || getTodayISO() : docDate,
-      subject: subject.trim(),
+      subject: String(subject ?? '').trim(),
       status,
       assignee: normalizeWhitespace(assignee) || 'นิศาชล คงดี',
       dueDate,
       memoWork: normalizeWhitespace(memoWork),
-      formCode: formCode.trim(),
-      formName: formName.trim(),
+      formCode: String(formCode ?? '').trim(),
+      formName: String(formName ?? '').trim(),
       voucherDate,
       voucherMaker: normalizeWhitespace(voucherMaker),
-      voucherNo: voucherNo.trim(),
+      voucherNo: String(voucherNo ?? '').trim(),
       voucherCategory: normalizeWhitespace(voucherCategory),
       voucherPayee: normalizeWhitespace(voucherPayee),
       voucherAmount: parseFloat(voucherAmount || '0') || 0,
-      voucherProject: voucherProject.trim(),
+      voucherProject: String(voucherProject ?? '').trim(),
       keptExistingAttachments,
       selectedFiles,
       manualAttachments: getCombinedManualAttachments(),

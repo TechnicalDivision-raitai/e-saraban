@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileUp,
+  FolderSync,
   FolderTree,
   Gavel,
   Inbox,
@@ -27,6 +28,7 @@ interface SidebarProps {
   myInboxCount: number;
   overdueCount: number;
   onOpenRoleSwitch: () => void;
+  onOpenOrganizeDrive?: () => void;
   onLogout: () => void;
 }
 
@@ -124,6 +126,7 @@ export function Sidebar({
   myInboxCount,
   overdueCount,
   onOpenRoleSwitch,
+  onOpenOrganizeDrive,
   onLogout,
 }: SidebarProps) {
   const isAdmin = currentUser.role === 'admin' && currentUser.name === 'นิศาชล คงดี';
@@ -303,6 +306,19 @@ export function Sidebar({
 
         {/* Translucent Footer Controls */}
         <div className="p-2.5 border-t border-white/10 space-y-1.5 shrink-0 bg-black/10">
+          {isAdmin && onOpenOrganizeDrive && (
+            <button
+              type="button"
+              onClick={onOpenOrganizeDrive}
+              title="จัดระเบียบโฟลเดอร์ไฟล์แนบใน Drive"
+              className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-semibold transition-colors whitespace-nowrap ${
+                collapsed ? 'px-2' : ''
+              }`}
+            >
+              <FolderSync className="w-4 h-4 shrink-0 text-white/85" />
+              {!collapsed && <span>จัดระเบียบโฟลเดอร์ Drive</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenRoleSwitch}
@@ -377,6 +393,19 @@ export function Sidebar({
             </nav>
 
             <div className="pt-3 border-t border-white/10 space-y-2">
+              {isAdmin && onOpenOrganizeDrive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCloseMobile();
+                    onOpenOrganizeDrive();
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2"
+                >
+                  <FolderSync className="w-4 h-4 shrink-0 text-white/85" />
+                  <span>จัดระเบียบโฟลเดอร์ Drive</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

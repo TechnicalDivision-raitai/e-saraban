@@ -57,6 +57,58 @@ export function matchesCurrentYearByType(doc: SarabanDoc, date = new Date()): bo
   return String(doc.yearStr || '').trim() === getCurrentYearForType(doc.type, date);
 }
 
+export function getFiscalYearFromDateString(value?: unknown): string {
+  const iso = normalizeDateToISO(value);
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return '';
+  const ceYear = Number(match[1]);
+  const month = Number(match[2]);
+  if (Number.isNaN(ceYear) || Number.isNaN(month)) return '';
+  return String(ceYear + 543 + (month >= 10 ? 1 : 0));
+}
+
+function getBuddhistYearFromDateString(value?: unknown): string {
+  const iso = normalizeDateToISO(value);
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return '';
+  const ceYear = Number(match[1]);
+  if (Number.isNaN(ceYear)) return '';
+  return String(ceYear + 543);
+}
+
+export function resolveFiscalYearForUpload(params: {
+  type?: string;
+  yearStr?: string | number;
+  receiveDate?: string;
+  docDate?: string;
+  voucherDate?: string;
+}): string {
+  const type = String(params.type || '').trim();
+  const cleanYear = String(params.yearStr ?? '')
+    .trim()
+    .replace(/[๐-๙]/g, (ch) => String('๐๑๒๓๔๕๖๗๘๙'.indexOf(ch)));
+  if (/^\d{4}$/.test(cleanYear)) {
+    return cleanYear;
+  }
+
+  const isCalendarType = type === 'incoming' || type === 'outgoing' || type === 'orders';
+  const dateCandidates =
+    type === 'vouchers'
+      ? [params.voucherDate, params.docDate, params.receiveDate]
+      : type === 'incoming'
+      ? [params.receiveDate, params.docDate]
+      : [params.docDate, params.receiveDate, params.voucherDate];
+
+  for (const candidate of dateCandidates) {
+    const resolved = isCalendarType
+      ? getBuddhistYearFromDateString(candidate)
+      : getFiscalYearFromDateString(candidate);
+    if (resolved) return resolved;
+  }
+
+  return isCalendarType ? getCurrentBuddhistYear() : getCurrentFiscalYear();
+}
+
 const THAI_MONTH_MAP: Record<string, number> = {
   'ม.ค.': 1,
   'มกราคม': 1,
@@ -242,6 +294,12 @@ export function formatThaiAckDateTime(value?: string | null): string {
   return raw;
 }
 
+function toRecordText(value: unknown, fallback = ''): string {
+  if (value === undefined || value === null) return fallback;
+  const text = String(value);
+  return text === '' ? fallback : text;
+}
+
 export function mapRawRecordToDoc(d: RawSarabanRecord): SarabanDoc {
   const normalizedReceiveDate =
     d.receive_date && String(d.receive_date).trim() !== '-'
@@ -263,34 +321,34 @@ export function mapRawRecordToDoc(d: RawSarabanRecord): SarabanDoc {
 
   return {
     id: d.id,
-    type: d.type || '',
+    type: toRecordText(d.type),
     regNo: d.reg_no ?? '-',
-    yearStr: String(d.year_str || ''),
-    centralRegNo: d.central_reg_no ?? '-',
+    yearStr: toRecordText(d.year_str),
+    centralRegNo: toRecordText(d.central_reg_no, '-'),
     receiveDate: normalizedReceiveDate,
-    sender: d.sender || '',
-    urgency: d.urgency || 'ปกติ',
-    docNumber: d.doc_number || '',
+    sender: toRecordText(d.sender),
+    urgency: toRecordText(d.urgency, 'ปกติ'),
+    docNumber: toRecordText(d.doc_number),
     docDate: normalizedDocDate,
-    subject: d.subject || '',
-    status: d.status || '',
-    assignee: d.assignee || '',
+    subject: toRecordText(d.subject),
+    status: toRecordText(d.status),
+    assignee: toRecordText(d.assignee),
     dueDate: normalizedDueDate,
-    ackStatus: d.ack_status || 'รอรับทราบ',
+    ackStatus: toRecordText(d.ack_status, 'รอรับทราบ'),
     ackTime: normalizedAckTime,
-    fileName: d.file_name || '',
-    fileData: d.file_url || '',
-    attachments: parseDocAttachments(d.file_name, d.file_url),
-    memoWork: d.memo_work || '',
-    formCode: d.form_code || '',
-    formName: d.form_name || '',
+    fileName: toRecordText(d.file_name),
+    fileData: toRecordText(d.file_url),
+    attachments: parseDocAttachments(toRecordText(d.file_name), toRecordText(d.file_url)),
+    memoWork: toRecordText(d.memo_work),
+    formCode: toRecordText(d.form_code),
+    formName: toRecordText(d.form_name),
     voucherDate: normalizedVoucherDate,
-    voucherMaker: d.voucher_maker || '',
-    voucherNo: d.voucher_no || '',
-    voucherCategory: d.voucher_category || '',
-    voucherPayee: d.voucher_payee || '',
+    voucherMaker: toRecordText(d.voucher_maker),
+    voucherNo: toRecordText(d.voucher_no),
+    voucherCategory: toRecordText(d.voucher_category),
+    voucherPayee: toRecordText(d.voucher_payee),
     voucherAmount: Number(d.voucher_amount || 0),
-    voucherProject: d.voucher_project || '',
+    voucherProject: toRecordText(d.voucher_project),
   };
 }
 

@@ -348,7 +348,11 @@ export async function callDriveApi<T = Record<string, unknown>>(
   const endpoints = getDriveEndpoints('', scriptUrl);
   const action = String(payload.action || '');
   const timeoutMs =
-    action === 'uploadFile' ? 180000 : action === 'insertBatch' ? 90000 : 30000;
+    action === 'uploadFile' || action === 'organizeDriveFolders'
+      ? 180000
+      : action === 'insertBatch'
+      ? 90000
+      : 30000;
   let lastError: unknown = null;
 
   for (const endpoint of endpoints) {
@@ -429,6 +433,49 @@ export async function deleteFilesInDrive(
   }
 }
 
+export interface OrganizeDriveFoldersSummary {
+  totalRecords: number;
+  totalDriveFiles: number;
+  movedCount: number;
+  alreadyInPlaceCount: number;
+  skippedOutsideCount: number;
+  skippedNonDriveCount: number;
+  errorCount: number;
+  folderCounts?: Record<string, number>;
+}
+
+export async function organizeDriveFolders(
+  overrideUrl?: string
+): Promise<OrganizeDriveFoldersSummary> {
+  try {
+    const res = await callDriveApi<OrganizeDriveFoldersSummary>(
+      { action: 'organizeDriveFolders' },
+      overrideUrl
+    );
+    return {
+      totalRecords: Number(res.totalRecords || 0),
+      totalDriveFiles: Number(res.totalDriveFiles || 0),
+      movedCount: Number(res.movedCount || 0),
+      alreadyInPlaceCount: Number(res.alreadyInPlaceCount || 0),
+      skippedOutsideCount: Number(res.skippedOutsideCount || 0),
+      skippedNonDriveCount: Number(res.skippedNonDriveCount || 0),
+      errorCount: Number(res.errorCount || 0),
+      folderCounts: res.folderCounts || {},
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes('Unsupported POST action') ||
+      msg.includes('Unknown POST action')
+    ) {
+      throw new Error(
+        'Apps Script ที่เชื่อมต่ออยู่ยังไม่รองรับคำสั่งจัดระเบียบโฟลเดอร์ กรุณานำโค้ดล่าสุดจากไฟล์ Code.gs ไปวางและ Deploy เวอร์ชันใหม่ก่อนครับ'
+      );
+    }
+    throw err;
+  }
+}
+
 export interface UploadedDriveFileResult {
   fileName: string;
   fileUrl: string;
@@ -443,6 +490,8 @@ export async function uploadFileToDrive(
     onPhase?: (label: string) => void;
     overrideUrl?: string;
     phaseSuffix?: string;
+    docType?: string;
+    fiscalYear?: string;
   } = {}
 ): Promise<UploadedDriveFileResult> {
   const prepared = await prepareFileForUpload(file, options.onPhase);
@@ -460,6 +509,8 @@ export async function uploadFileToDrive(
     fileData: prepared.base64Data,
     mimeType: prepared.mimeType,
     fileName: prepared.fileName,
+    ...(options.docType ? { docType: options.docType } : {}),
+    ...(options.fiscalYear ? { fiscalYear: options.fiscalYear } : {}),
   });
 
   // Upload directly to Google Apps Script first (1 hop, faster, bypasses Cloud Run 32 MB proxy limit).

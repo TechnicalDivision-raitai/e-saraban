@@ -1,6 +1,6 @@
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DeleteDocModal, StatusUpdateModal } from './components/ActionModals';
+import { DeleteDocModal, OrganizeDriveModal, StatusUpdateModal } from './components/ActionModals';
 import { DashboardView } from './components/DashboardView';
 import type { QuickDetailSavePayload } from './components/DocumentDetailModal';
 import { DocumentDetailModal } from './components/DocumentDetailModal';
@@ -14,11 +14,13 @@ import { RegisterTableView } from './components/RegisterTableView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { VouchersSummaryView } from './components/VouchersSummaryView';
+import type { OrganizeDriveFoldersSummary } from './services/driveApi';
 import {
   callDriveApi,
   fetchDocumentsFromDrive,
   getAckOverride,
   loadDocsCache,
+  organizeDriveFolders,
   removeAckOverride,
   restoreAckOverride,
   saveAckOverride,
@@ -84,6 +86,7 @@ import {
   mapRawRecordToDoc,
   mergeDocAttachments,
   previewExcelImport,
+  resolveFiscalYearForUpload,
   resolveManualAttachmentName,
   serializeDocAttachments,
   validateAttachmentUrl,
@@ -161,6 +164,11 @@ export default function App() {
   const [deleteTargetDoc, setDeleteTargetDoc] = useState<SarabanDoc | null>(null);
   const [statusTargetDoc, setStatusTargetDoc] = useState<SarabanDoc | null>(null);
   const [isActionBusy, setIsActionBusy] = useState(false);
+  const [organizeModalOpen, setOrganizeModalOpen] = useState(false);
+  const [isOrganizingDrive, setIsOrganizingDrive] = useState(false);
+  const [organizeDriveResult, setOrganizeDriveResult] =
+    useState<OrganizeDriveFoldersSummary | null>(null);
+  const [organizeDriveError, setOrganizeDriveError] = useState('');
   const [excelImportPreview, setExcelImportPreview] =
     useState<ExcelImportPreviewResult | null>(null);
   const [isConfirmingExcelImport, setIsConfirmingExcelImport] = useState(false);
@@ -871,6 +879,8 @@ export default function App() {
     selectedFiles: File[];
     manualAttachments: DocAttachment[];
     phaseSuffix?: string;
+    docType?: string;
+    fiscalYear?: string;
   }): Promise<{
     finalAttachments: DocAttachment[];
     fileName: string;
@@ -890,6 +900,8 @@ export default function App() {
           );
         },
         phaseSuffix: params.phaseSuffix,
+        docType: params.docType,
+        fiscalYear: params.fiscalYear,
       });
       uploadedAttachments.push({
         fileName: uploaded.fileName,
@@ -984,6 +996,14 @@ export default function App() {
         keptExistingAttachments: payload.editId !== null ? payload.keptExistingAttachments : [],
         selectedFiles: payload.selectedFiles,
         manualAttachments: payload.manualAttachments,
+        docType: payload.type,
+        fiscalYear: resolveFiscalYearForUpload({
+          type: payload.type,
+          yearStr: payload.yearStr,
+          receiveDate: payload.receiveDate,
+          docDate: payload.docDate,
+          voucherDate: payload.voucherDate,
+        }),
       });
     } catch (err) {
       pushToast(
@@ -1501,11 +1521,23 @@ export default function App() {
       );
     }
 
+    const existingDoc = documents.find((d) => String(d.id) === String(payload.id));
+
     try {
       resolvedAttachments = await resolveAttachmentsForSave({
         keptExistingAttachments: payload.keptExistingAttachments,
         selectedFiles: payload.selectedFiles,
         manualAttachments: payload.manualAttachments,
+        docType: existingDoc?.type,
+        fiscalYear: existingDoc
+          ? resolveFiscalYearForUpload({
+              type: existingDoc.type,
+              yearStr: existingDoc.yearStr,
+              receiveDate: existingDoc.receiveDate,
+              docDate: existingDoc.docDate,
+              voucherDate: existingDoc.voucherDate,
+            })
+          : undefined,
       });
     } catch (err) {
       pushToast(
@@ -1521,7 +1553,6 @@ export default function App() {
 
     const previousDocs = documents;
     const previousDetail = detailDoc;
-    const existingDoc = documents.find((d) => String(d.id) === String(payload.id));
     const statusChanged = Boolean(existingDoc && existingDoc.status !== payload.status);
     const statusUpdateTime = statusChanged ? formatThaiDateTime(new Date()) : '';
 
@@ -1627,6 +1658,14 @@ export default function App() {
         selectedFiles: quickFilePayload.selectedFiles,
         manualAttachments: quickFilePayload.manualAttachments,
         phaseSuffix: 'ก่อนส่งเข้าโครงการ',
+        docType: doc.type,
+        fiscalYear: resolveFiscalYearForUpload({
+          type: doc.type,
+          yearStr: doc.yearStr,
+          receiveDate: doc.receiveDate,
+          docDate: doc.docDate,
+          voucherDate: doc.voucherDate,
+        }),
       });
 
       const attachmentsChanged =
@@ -1754,6 +1793,14 @@ export default function App() {
         selectedFiles: quickFilePayload.selectedFiles,
         manualAttachments: quickFilePayload.manualAttachments,
         phaseSuffix: 'ก่อนส่งเข้าจัดซื้อจัดจ้าง',
+        docType: doc.type,
+        fiscalYear: resolveFiscalYearForUpload({
+          type: doc.type,
+          yearStr: doc.yearStr,
+          receiveDate: doc.receiveDate,
+          docDate: doc.docDate,
+          voucherDate: doc.voucherDate,
+        }),
       });
 
       const attachmentsChanged =
@@ -2051,6 +2098,11 @@ export default function App() {
             myInboxCount={myInboxCount}
             overdueCount={overdueCount}
             onOpenRoleSwitch={() => setShowRoleModal(true)}
+            onOpenOrganizeDrive={() => {
+              setOrganizeDriveError('');
+              setOrganizeDriveResult(null);
+              setOrganizeModalOpen(true);
+            }}
             onLogout={handleLogout}
           />
 
@@ -2214,6 +2266,41 @@ export default function App() {
         isBusy={isActionBusy}
         onClose={() => setStatusTargetDoc(null)}
         onConfirmStatus={handleConfirmStatusUpdate}
+      />
+
+      <OrganizeDriveModal
+        isOpen={organizeModalOpen}
+        isBusy={isOrganizingDrive}
+        result={organizeDriveResult}
+        error={organizeDriveError}
+        onClose={() => {
+          if (!isOrganizingDrive) {
+            setOrganizeModalOpen(false);
+          }
+        }}
+        onRun={async () => {
+          if (!isAdmin || isOrganizingDrive) return;
+          setIsOrganizingDrive(true);
+          setOrganizeDriveError('');
+          try {
+            const summary = await organizeDriveFolders();
+            setOrganizeDriveResult(summary);
+            pushToast(
+              'success',
+              'จัดระเบียบโฟลเดอร์ Drive สำเร็จ',
+              `ย้ายเข้าโฟลเดอร์ใหม่ ${summary.movedCount} ไฟล์ · อยู่ในโฟลเดอร์ถูกแล้ว ${summary.alreadyInPlaceCount} ไฟล์`
+            );
+          } catch (err) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : 'ไม่สามารถจัดระเบียบโฟลเดอร์ Google Drive ได้';
+            setOrganizeDriveError(msg);
+            pushToast('error', 'จัดระเบียบโฟลเดอร์ไม่สำเร็จ', msg);
+          } finally {
+            setIsOrganizingDrive(false);
+          }
+        }}
       />
 
       <CoverSheetPrintModal
