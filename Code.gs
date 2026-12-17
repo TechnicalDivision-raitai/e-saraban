@@ -644,20 +644,23 @@ function formatCellDate_(val, key) {
 }
 
 function buildAckDisplay_(record) {
-  const status = String(record.ack_status || 'รอรับทราบ').trim();
+  const status = String(record.ack_status || 'รอรับทราบ').trim() || 'รอรับทราบ';
   const time = String(record.ack_time || '').trim();
-  if (status === 'รับทราบแล้ว' && time && time !== '-') {
-    return 'รับทราบแล้ว (' + time + ')';
+  if (time && time !== '-') {
+    return status + ' (' + time + ')';
   }
-  return status || 'รอรับทราบ';
+  return status;
 }
 
 function parseAckDisplay_(val) {
   const text = String(val || '').trim();
   if (!text) return { ack_status: 'รอรับทราบ', ack_time: '-' };
+  const m = text.match(/^(.+?)\s*\(([^()]+)\)$/);
+  if (m) {
+    return { ack_status: m[1].trim() || 'รอรับทราบ', ack_time: m[2].trim() || '-' };
+  }
   if (text.indexOf('รับทราบแล้ว') === 0) {
-    const m = text.match(/^รับทราบแล้ว\s*\((.+)\)$/);
-    return { ack_status: 'รับทราบแล้ว', ack_time: m ? m[1].trim() : '-' };
+    return { ack_status: 'รับทราบแล้ว', ack_time: '-' };
   }
   return { ack_status: text, ack_time: '-' };
 }

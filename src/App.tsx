@@ -1019,7 +1019,10 @@ export default function App() {
     if (payload.editId !== null) {
       const existingDoc = documents.find((d) => String(d.id) === String(payload.editId));
       const statusChanged = Boolean(existingDoc && existingDoc.status !== payload.status);
-      const statusUpdateTime = statusChanged ? formatThaiDateTime(new Date()) : '';
+      const editUpdateTime = formatThaiDateTime(new Date());
+      const nextAckStatus = statusChanged
+        ? 'รับทราบแล้ว'
+        : existingDoc?.ackStatus || 'รอรับทราบ';
 
       const updates: Record<string, unknown> = {
         type: payload.type,
@@ -1046,15 +1049,13 @@ export default function App() {
         voucher_project: payload.voucherProject,
         file_name: resolvedAttachments.fileName,
         file_url: resolvedAttachments.fileData,
+        ack_status: nextAckStatus,
+        ack_time: editUpdateTime,
       };
 
       const targetEditId = payload.editId;
       const previousAckOverride = getAckOverride(targetEditId);
-      if (statusChanged) {
-        updates.ack_status = 'รับทราบแล้ว';
-        updates.ack_time = statusUpdateTime;
-        saveAckOverride(targetEditId, 'รับทราบแล้ว', statusUpdateTime);
-      }
+      saveAckOverride(targetEditId, nextAckStatus, editUpdateTime);
 
       const nextDocs = documents.map((d) => {
         if (String(d.id) !== String(payload.editId)) return d;
@@ -1073,8 +1074,8 @@ export default function App() {
           status: payload.status,
           assignee: payload.assignee,
           due_date: payload.dueDate,
-          ack_status: statusChanged ? 'รับทราบแล้ว' : d.ackStatus,
-          ack_time: statusChanged ? statusUpdateTime : d.ackTime,
+          ack_status: nextAckStatus,
+          ack_time: editUpdateTime,
           file_name: resolvedAttachments.fileName,
           file_url: resolvedAttachments.fileData,
           memo_work: payload.memoWork,
@@ -1137,9 +1138,7 @@ export default function App() {
         () => {
           setDocuments(previousDocs);
           saveDocsCache(previousDocs);
-          if (statusChanged) {
-            restoreAckOverride(targetEditId, previousAckOverride);
-          }
+          restoreAckOverride(targetEditId, previousAckOverride);
         },
         'บันทึกการแก้ไขลง Google Drive ไม่สำเร็จ'
       );
@@ -1358,13 +1357,17 @@ export default function App() {
     };
 
     if (mode === 'attachment') {
+      const editUpdateTime = formatThaiDateTime(new Date());
+      const nextAckStatus = targetDoc.ackStatus || 'รอรับทราบ';
+      const previousAckOverride = getAckOverride(targetDoc.id);
       const nextDocs = documents.map((d) =>
         String(d.id) === String(targetDoc.id)
-          ? { ...d, fileName: '', fileData: '', attachments: [] }
+          ? { ...d, fileName: '', fileData: '', attachments: [], ackTime: editUpdateTime }
           : d
       );
       setDocuments(nextDocs);
       saveDocsCache(nextDocs);
+      saveAckOverride(targetDoc.id, nextAckStatus, editUpdateTime);
       setDeleteTargetDoc(null);
       setIsActionBusy(false);
       pushToast('success', 'นำไฟล์แนบออกแล้ว', 'เก็บข้อมูลรายการหนังสือไว้ตามเดิม');
@@ -1375,7 +1378,12 @@ export default function App() {
             action: 'update',
             id: targetDoc.id,
             type: targetDoc.type,
-            updates: { file_name: '', file_url: '' },
+            updates: {
+              file_name: '',
+              file_url: '',
+              ack_status: nextAckStatus,
+              ack_time: editUpdateTime,
+            },
             trashDriveFiles: shouldTrashDriveFiles,
             removedFileUrls: shouldTrashDriveFiles ? removedUrls : [],
           });
@@ -1384,6 +1392,7 @@ export default function App() {
         () => {
           setDocuments(previousDocs);
           saveDocsCache(previousDocs);
+          restoreAckOverride(targetDoc.id, previousAckOverride);
         },
         'นำไฟล์แนบออกใน Google Drive ไม่สำเร็จ'
       );
@@ -1551,7 +1560,10 @@ export default function App() {
     const previousDocs = documents;
     const previousDetail = detailDoc;
     const statusChanged = Boolean(existingDoc && existingDoc.status !== payload.status);
-    const statusUpdateTime = statusChanged ? formatThaiDateTime(new Date()) : '';
+    const updateTimeStr = formatThaiDateTime(new Date());
+    const nextAckStatus = statusChanged
+      ? 'รับทราบแล้ว'
+      : existingDoc?.ackStatus || 'รอรับทราบ';
 
     const updates: Record<string, unknown> = {
       assignee: payload.assignee,
@@ -1559,18 +1571,16 @@ export default function App() {
       due_date: payload.dueDate,
       file_name: resolvedAttachments.fileName,
       file_url: resolvedAttachments.fileData,
+      ack_status: nextAckStatus,
+      ack_time: updateTimeStr,
     };
 
     const previousAckOverride = getAckOverride(payload.id);
-    if (statusChanged) {
-      updates.ack_status = 'รับทราบแล้ว';
-      updates.ack_time = statusUpdateTime;
-      saveAckOverride(payload.id, 'รับทราบแล้ว', statusUpdateTime);
-    }
+    saveAckOverride(payload.id, nextAckStatus, updateTimeStr);
 
     const nextDocs = documents.map((d) => {
       if (String(d.id) !== String(payload.id)) return d;
-      const updated: SarabanDoc = {
+      return {
         ...d,
         assignee: payload.assignee,
         status: payload.status,
@@ -1578,12 +1588,9 @@ export default function App() {
         fileName: resolvedAttachments.fileName,
         fileData: resolvedAttachments.fileData,
         attachments: resolvedAttachments.finalAttachments,
+        ackStatus: nextAckStatus,
+        ackTime: updateTimeStr,
       };
-      if (statusChanged) {
-        updated.ackStatus = 'รับทราบแล้ว';
-        updated.ackTime = statusUpdateTime;
-      }
-      return updated;
     });
 
     setDocuments(nextDocs);
@@ -1634,9 +1641,7 @@ export default function App() {
         setDocuments(previousDocs);
         saveDocsCache(previousDocs);
         setDetailDoc(previousDetail);
-        if (statusChanged) {
-          restoreAckOverride(payload.id, previousAckOverride);
-        }
+        restoreAckOverride(payload.id, previousAckOverride);
       },
       'บันทึกข้อมูลเพิ่มเติมลง Google Drive ไม่สำเร็จ'
     );
@@ -1987,19 +1992,34 @@ export default function App() {
       }
 
       const appliedUpdatesById = new Map<string, SarabanDoc>();
+      const importUpdateTime = formatThaiDateTime(new Date());
       for (let i = 0; i < acceptedUpdates.length; i++) {
         const item = acceptedUpdates[i];
         setExcelImportProgressLabel(
           `กำลังอัปเดตข้อมูลเดิม ${i + 1}/${acceptedUpdates.length} รายการ...`
         );
+        const statusWasUpdated = Boolean(item.updates.status);
+        const nextAckStatus = statusWasUpdated
+          ? 'รับทราบแล้ว'
+          : item.updatedDoc.ackStatus || 'รอรับทราบ';
+        const payloadUpdates: Record<string, unknown> = {
+          ...(item.updates as Record<string, unknown>),
+          ack_status: nextAckStatus,
+          ack_time: importUpdateTime,
+        };
         await callDriveApi({
           action: 'update',
           id: item.targetDocId,
           type: item.docType,
-          updates: item.updates as Record<string, unknown>,
+          updates: payloadUpdates,
         });
         didPartialWrite = true;
-        appliedUpdatesById.set(String(item.targetDocId), item.updatedDoc);
+        saveAckOverride(item.targetDocId, nextAckStatus, importUpdateTime);
+        appliedUpdatesById.set(String(item.targetDocId), {
+          ...item.updatedDoc,
+          ackStatus: nextAckStatus,
+          ackTime: importUpdateTime,
+        });
       }
 
       const insertedDocs = acceptedInserts.map(mapRawRecordToDoc);

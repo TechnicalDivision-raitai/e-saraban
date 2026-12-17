@@ -915,13 +915,20 @@ export function RegisterTableView({
                                   : 'รับทราบแล้ว'}
                               </span>
                             ) : (
-                              <button
-                                type="button"
-                                onClick={() => onAcknowledgeDoc(d)}
-                                className="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-[#B45309] border border-[#92400E] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
-                              >
-                                กดรับทราบงาน
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => onAcknowledgeDoc(d)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-[#B45309] border border-[#92400E] text-white text-[11px] font-semibold transition-colors whitespace-nowrap"
+                                >
+                                  กดรับทราบงาน
+                                </button>
+                                {d.ackTime && d.ackTime !== '-' && (
+                                  <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                                    {formatThaiAckDateTime(d.ackTime)}
+                                  </span>
+                                )}
+                              </>
                             )}
                           </div>
                         </td>
@@ -994,7 +1001,7 @@ export function RegisterTableView({
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <StatusHighlightBadge status={d.status} />
-                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                            {d.ackTime && d.ackTime !== '-' && (
                               <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 {formatThaiAckDateTime(d.ackTime)}
                               </span>
@@ -1030,7 +1037,7 @@ export function RegisterTableView({
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <StatusHighlightBadge status={d.status} />
-                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                            {d.ackTime && d.ackTime !== '-' && (
                               <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 {formatThaiAckDateTime(d.ackTime)}
                               </span>
@@ -1065,7 +1072,7 @@ export function RegisterTableView({
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <StatusHighlightBadge status={d.status} />
-                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                            {d.ackTime && d.ackTime !== '-' && (
                               <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 {formatThaiAckDateTime(d.ackTime)}
                               </span>
@@ -1106,7 +1113,7 @@ export function RegisterTableView({
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <StatusHighlightBadge status={d.status} />
-                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                            {d.ackTime && d.ackTime !== '-' && (
                               <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 {formatThaiAckDateTime(d.ackTime)}
                               </span>
@@ -1171,7 +1178,7 @@ export function RegisterTableView({
                         <td className="p-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
                             <StatusHighlightBadge status={d.status} />
-                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                            {d.ackTime && d.ackTime !== '-' && (
                               <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                                 {formatThaiAckDateTime(d.ackTime)}
                               </span>
@@ -1242,7 +1249,7 @@ export function RegisterTableView({
                       <td className="px-2.5 py-3 text-center whitespace-nowrap">
                         <div className="inline-flex flex-col items-center gap-1">
                           <StatusHighlightBadge status={d.status} />
-                          {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                          {d.ackTime && d.ackTime !== '-' && (
                             <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
                               {formatThaiAckDateTime(d.ackTime)}
                             </span>

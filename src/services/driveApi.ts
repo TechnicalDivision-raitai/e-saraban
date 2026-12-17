@@ -81,6 +81,21 @@ export function removeAckOverride(docId: string | number): void {
   } catch {}
 }
 
+function parseThaiAckTimestampMs(value?: string | null): number {
+  const text = String(value || '').trim();
+  if (!text || text === '-') return 0;
+  const m = text.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/);
+  if (!m) return 0;
+  let year = Number(m[3]);
+  if (year > 2400) year -= 543;
+  const month = Number(m[2]);
+  const day = Number(m[1]);
+  const hour = m[4] ? Number(m[4]) : 0;
+  const minute = m[5] ? Number(m[5]) : 0;
+  if ([year, month, day, hour, minute].some((n) => Number.isNaN(n))) return 0;
+  return Date.UTC(year, month - 1, day, hour, minute);
+}
+
 export function applyAckOverridesToDocs(docs: SarabanDoc[]): SarabanDoc[] {
   const overrides = loadAckOverrides();
   if (!overrides || Object.keys(overrides).length === 0) return docs;
@@ -88,19 +103,32 @@ export function applyAckOverridesToDocs(docs: SarabanDoc[]): SarabanDoc[] {
   let changed = false;
   const next = docs.map((doc) => {
     const entry = overrides[String(doc.id)];
-    if (!entry || entry.ackStatus !== 'รับทราบแล้ว') return doc;
+    if (!entry) return doc;
 
+    const entryTime = String(entry.ackTime || '').trim();
+    const serverTime = String(doc.ackTime || '').trim();
+    const hasEntryTime = Boolean(entryTime && entryTime !== '-');
+    const hasServerTime = Boolean(serverTime && serverTime !== '-');
+
+    const entryAcked = entry.ackStatus === 'รับทราบแล้ว';
     const serverAcked = doc.ackStatus === 'รับทราบแล้ว';
-    const hasServerTime = Boolean(doc.ackTime && doc.ackTime !== '-');
-    if (serverAcked && hasServerTime) {
+
+    const entryMs = parseThaiAckTimestampMs(entryTime);
+    const serverMs = parseThaiAckTimestampMs(serverTime);
+    const useEntryTime =
+      hasEntryTime && (!hasServerTime || (entryMs > 0 && entryMs > serverMs));
+    const nextAckStatus = entryAcked && !serverAcked ? 'รับทราบแล้ว' : doc.ackStatus;
+    const nextAckTime = useEntryTime ? entryTime : doc.ackTime;
+
+    if (nextAckStatus === doc.ackStatus && nextAckTime === doc.ackTime) {
       return doc;
     }
 
     changed = true;
     return {
       ...doc,
-      ackStatus: 'รับทราบแล้ว',
-      ackTime: hasServerTime ? doc.ackTime : entry.ackTime || doc.ackTime,
+      ackStatus: nextAckStatus,
+      ackTime: nextAckTime,
     };
   });
 

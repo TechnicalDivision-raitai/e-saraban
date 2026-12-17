@@ -29,6 +29,7 @@ import { getQueueStatusMeta, validateProjectSyncSelection } from '../services/pr
 import type { DocAttachment, SarabanDoc } from '../types/saraban';
 import {
   formatRegDisplay,
+  formatThaiAckDateTime,
   formatThaiDate,
   getDocAttachments,
   normalizeDateToISO,
@@ -397,6 +398,11 @@ export function DocumentDetailModal({
             <div className="flex items-center gap-2 flex-wrap">
               {doc.type === 'incoming' && <UrgencyHighlightBadge urgency={doc.urgency} />}
               {doc.status && <StatusHighlightBadge status={doc.status} />}
+              {doc.ackTime && doc.ackTime !== '-' && (
+                <span className="text-xs font-medium text-slate-600 tabular-nums whitespace-nowrap">
+                  อัปเดต: {formatThaiAckDateTime(doc.ackTime)}
+                </span>
+              )}
               {existingProjectSync && (() => {
                 const statusMeta = getQueueStatusMeta(existingProjectSync.queueStatus);
                 return (
