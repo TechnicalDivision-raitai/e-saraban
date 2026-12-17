@@ -113,6 +113,7 @@ const TAB_CONFIGS = {
       { key: 'voucher_amount', label: 'จำนวนเงิน (บาท)', width: 115, align: 'right', currency: true },
       { key: 'voucher_maker', label: 'ผู้จัดทำ', width: 110 },
       { key: 'status', label: 'สถานะ', width: 95, align: 'center' },
+      { key: 'assignee', label: 'ผู้รับผิดชอบ', width: 110 },
       { key: '_ack', label: 'รับทราบ', width: 108, align: 'center' },
       { key: '_file', label: 'ไฟล์แนบ', width: 90, align: 'center' }
     ]
@@ -154,39 +155,61 @@ function getTypeConfig_(type) {
 
 function ensureTypedSheetColumns_(sheet, cfg) {
   if (!sheet || sheet.getLastRow() === 0) return;
-  const expectsAck = cfg.columns.some(function (c) { return c.key === '_ack'; });
-  if (!expectsAck) return;
 
-  const lastCol = Math.max(1, sheet.getLastColumn());
-  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+  var lastCol = Math.max(1, sheet.getLastColumn());
+  var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
     return String(h || '').trim();
   });
 
-  if (headers.indexOf('รับทราบ') !== -1) return;
+  cfg.columns.forEach(function (col, cfgIdx) {
+    if (headers.indexOf(col.label) !== -1) return;
 
-  const fileIdx = headers.indexOf('ไฟล์แนบ');
-  let ackColNum;
-  if (fileIdx !== -1) {
-    ackColNum = fileIdx + 1;
-    sheet.insertColumnBefore(ackColNum);
-  } else {
-    ackColNum = lastCol + 1;
-  }
+    var insertColNum = headers.length + 1;
+    for (var nextIdx = cfgIdx + 1; nextIdx < cfg.columns.length; nextIdx++) {
+      var nextLabel = cfg.columns[nextIdx].label;
+      var existingNextPos = headers.indexOf(nextLabel);
+      if (existingNextPos !== -1) {
+        insertColNum = existingNextPos + 1;
+        break;
+      }
+    }
 
-  sheet.getRange(1, ackColNum)
-    .setValue('รับทราบ')
-    .setBackground(cfg.headerColor || '#312E81')
-    .setFontColor('#FFFFFF')
-    .setFontWeight('bold')
-    .setFontSize(10)
-    .setHorizontalAlignment('center')
-    .setVerticalAlignment('middle');
-  sheet.setColumnWidth(ackColNum, 108);
+    if (insertColNum <= headers.length) {
+      sheet.insertColumnBefore(insertColNum);
+      headers.splice(insertColNum - 1, 0, col.label);
+    } else {
+      headers.push(col.label);
+    }
 
-  const dataRowCount = Math.max(1, sheet.getMaxRows() - 1);
-  sheet.getRange(2, ackColNum, dataRowCount, 1)
-    .setHorizontalAlignment('center')
-    .setVerticalAlignment('middle');
+    sheet.getRange(1, insertColNum)
+      .setValue(col.label)
+      .setBackground(cfg.headerColor || '#312E81')
+      .setFontColor('#FFFFFF')
+      .setFontWeight('bold')
+      .setFontSize(10)
+      .setHorizontalAlignment('center')
+      .setVerticalAlignment('middle')
+      .setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
+
+    if (col.width) {
+      sheet.setColumnWidth(insertColNum, col.width);
+    }
+
+    var dataRowCount = Math.max(1, sheet.getMaxRows() - 1);
+    var dataRange = sheet.getRange(2, insertColNum, dataRowCount, 1);
+    if (col.text) {
+      dataRange.setNumberFormat('@');
+    } else if (col.currency) {
+      dataRange.setNumberFormat('#,##0.00');
+    }
+    if (col.align) {
+      dataRange.setHorizontalAlignment(col.align);
+    }
+    if (col.wrap) {
+      dataRange.setWrapStrategy(SpreadsheetApp.WrapStrategy.WRAP);
+    }
+    dataRange.setVerticalAlignment('middle');
+  });
 }
 
 function getOrCreateTypedSheet_(ss, type) {
@@ -835,9 +858,19 @@ function findRecordAcrossTabs_(ss, targetId, preferredType) {
     for (var r = 0; r < ids.length; r++) {
       if (String(ids[r][0]) === idStr) {
         ensureTypedSheetColumns_(sheet, cfg);
+        const lastCol = Math.max(cfg.columns.length, sheet.getLastColumn());
+        const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+          return String(h || '').trim();
+        });
+        const columnIndexMap = {};
+        headers.forEach(function (label, idx) {
+          if (label && columnIndexMap[label] === undefined) {
+            columnIndexMap[label] = idx;
+          }
+        });
         const rowNumber = r + 2;
-        const range = sheet.getRange(rowNumber, 1, 1, cfg.columns.length);
-        const rec = sheetRowToRecord_(typeKey, range.getValues()[0], range.getFormulas()[0]);
+        const range = sheet.getRange(rowNumber, 1, 1, lastCol);
+        const rec = sheetRowToRecord_(typeKey, range.getValues()[0], range.getFormulas()[0], columnIndexMap);
         return { sheet: sheet, type: typeKey, rowNumber: rowNumber, record: rec };
       }
     }

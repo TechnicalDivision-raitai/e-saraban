@@ -549,10 +549,14 @@ export function DocumentDetailModal({
               </div>
             )}
 
-            {doc.assignee && doc.assignee !== '-' && (
+            {doc.type !== 'forms' && (
               <div>
                 <span className="text-xs text-slate-500 block">ผู้รับผิดชอบ</span>
-                <span className="font-semibold text-slate-900">{doc.assignee}</span>
+                <span className="font-semibold text-slate-900">
+                  {doc.assignee && doc.assignee.trim() !== '' && doc.assignee.trim() !== '-'
+                    ? doc.assignee
+                    : 'ยังไม่ระบุ'}
+                </span>
               </div>
             )}
 

@@ -33,6 +33,7 @@ import {
   getInboxDateSortValue,
   getOrderedStatuses,
   getPartyLabel,
+  isMyInboxDoc,
   isOverdueDoc,
   matchesCurrentYearByType,
   matchesDocumentSearch,
@@ -176,7 +177,7 @@ export function RegisterTableView({
   const anchorYearForTab = isFiscalTab ? currentFiscalYear : currentCalendarYear;
 
   const defaultYearForTab =
-    tabId === 'forms' || tabId === 'overdue'
+    tabId === 'forms' || tabId === 'overdue' || tabId === 'myInbox'
       ? ''
       : isMixedTypeTab
       ? CURRENT_YEAR_FILTER_KEY
@@ -193,11 +194,7 @@ export function RegisterTableView({
 
   const baseDocsForTab = useMemo(() => {
     if (tabId === 'myInbox') {
-      return documents.filter(
-        (d) =>
-          String(d.assignee || '').trim() === currentUser.name &&
-          String(d.status || '').trim() !== 'เสร็จสิ้น'
-      );
+      return documents.filter((d) => isMyInboxDoc(d));
     }
     if (tabId === 'overdue') {
       return documents.filter((d) => isOverdueDoc(d));
@@ -206,7 +203,7 @@ export function RegisterTableView({
       return documents;
     }
     return documents.filter((d) => d.type === tabId);
-  }, [documents, tabId, currentUser.name]);
+  }, [documents, tabId]);
 
   const availableYears = useMemo(
     () => getAvailableYears(baseDocsForTab, !isMixedTypeTab, anchorYearForTab),

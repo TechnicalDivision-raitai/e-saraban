@@ -373,6 +373,10 @@ export function ExcelImportReviewModal({
               maximumFractionDigits: 2,
             })}
           </td>
+          <td className="px-3 py-2.5 whitespace-nowrap text-xs text-slate-700">
+            <div>{rec.status || '-'}</div>
+            <div className="text-[11px] text-slate-500">{rec.assignee || '-'}</div>
+          </td>
         </>
       );
     }
@@ -446,6 +450,7 @@ export function ExcelImportReviewModal({
           <th className="px-3 py-2.5 text-left whitespace-nowrap">ประเภท / ผู้จัดทำ</th>
           <th className="px-3 py-2.5 text-left">ชื่อโครงการ / ผู้รับเงิน</th>
           <th className="px-3 py-2.5 text-right whitespace-nowrap">จำนวนเงิน (บาท)</th>
+          <th className="px-3 py-2.5 text-left whitespace-nowrap">สถานะ / ผู้รับผิดชอบ</th>
         </>
       );
     }

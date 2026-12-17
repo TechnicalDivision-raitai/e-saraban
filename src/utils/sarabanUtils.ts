@@ -700,6 +700,11 @@ export function isOverdueDoc(doc: SarabanDoc, todayISO = getTodayISO()): boolean
   );
 }
 
+export function isMyInboxDoc(doc: SarabanDoc): boolean {
+  if (doc.type === 'forms') return false;
+  return String(doc.status || '').trim() !== 'เสร็จสิ้น';
+}
+
 export function excelDateToISOString(excelDate: unknown): string {
   if (!excelDate) return getTodayISO();
   const normalized = normalizeDateToISO(excelDate);
@@ -1997,10 +2002,10 @@ export async function previewExcelImport(
     const warnings: string[] = [];
     const { getRaw, readText } = createRowAccessor(row);
     const statusCell = readText(
-      ['สถานะ', 'status'],
+      ['สถานะ', 'สถานะงาน', 'สถานะดำเนินการ', 'status'],
       importType === 'incoming' ? 'ลงรับแล้ว' : 'ออกเอกสาร'
     );
-    const assigneeCell = readText(['ผู้รับผิดชอบ', 'assignee'], 'นิศาชล คงดี');
+    const assigneeCell = readText(['ผู้รับผิดชอบ', 'ผู้รับผิดชอบงาน', 'assignee'], 'นิศาชล คงดี');
 
     const providedFields: ExcelImportProvidedFields = {
       status: statusCell.provided,
@@ -2673,7 +2678,7 @@ export function downloadExcelImportTemplate(type: DocType): boolean {
     },
     vouchers: {
       fileLabel: 'ฎีกาเบิกจ่าย',
-      colWidths: [14, 18, 20, 18, 28, 16, 44],
+      colWidths: [14, 18, 20, 18, 28, 16, 44, 16, 18],
       sampleRows: [
         {
           วันที่จัดทำ: isoSample2,
@@ -2683,6 +2688,8 @@ export function downloadExcelImportTemplate(type: DocType): boolean {
           ผู้รับเงิน: 'หจก.ไร่ใต้การช่าง',
           จำนวนเงิน: 45000,
           ชื่อโครงการ: 'โครงการซ่อมแซมถนนลูกรังภายในตำบล',
+          สถานะ: 'ออกเอกสาร',
+          ผู้รับผิดชอบ: 'นิศาชล คงดี',
         },
         {
           วันที่จัดทำ: isoSample3,
@@ -2692,6 +2699,8 @@ export function downloadExcelImportTemplate(type: DocType): boolean {
           ผู้รับเงิน: 'ร้านพิบูลไฟฟ้าและวัสดุ',
           จำนวนเงิน: 28500.5,
           ชื่อโครงการ: 'โครงการซ่อมแซมระบบไฟฟ้าสาธารณะ หมู่ที่ 5',
+          สถานะ: 'ออกเอกสาร',
+          ผู้รับผิดชอบ: 'นิศาชล คงดี',
         },
       ],
       guideRows: [
@@ -2702,6 +2711,8 @@ export function downloadExcelImportTemplate(type: DocType): boolean {
         { คอลัมน์: 'ผู้รับเงิน', ความจำเป็น: 'จำเป็น', คำอธิบายและรูปแบบที่รองรับ: 'ชื่อร้านค้า ห้างหุ้นส่วน หรือบุคคลผู้รับเงิน' },
         { คอลัมน์: 'จำนวนเงิน', ความจำเป็น: 'จำเป็น', คำอธิบายและรูปแบบที่รองรับ: 'ตัวเลขจำนวนเงินขอเบิก (บาท) เช่น 45000 หรือ 28500.50' },
         { คอลัมน์: 'ชื่อโครงการ', ความจำเป็น: 'จำเป็น', คำอธิบายและรูปแบบที่รองรับ: 'ชื่อโครงการหรือรายละเอียดการเบิกจ่าย' },
+        { คอลัมน์: 'สถานะ', ความจำเป็น: 'ไม่บังคับ', คำอธิบายและรูปแบบที่รองรับ: 'ออกเอกสาร / กำลังดำเนินการ / ดำเนินการแล้ว / เสร็จสิ้น (ค่าเริ่มต้น: ออกเอกสาร)' },
+        { คอลัมน์: 'ผู้รับผิดชอบ', ความจำเป็น: 'ไม่บังคับ', คำอธิบายและรูปแบบที่รองรับ: 'ชื่อผู้รับผิดชอบ (ค่าเริ่มต้น: นิศาชล คงดี)' },
       ],
     },
   };

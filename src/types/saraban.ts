@@ -214,7 +214,7 @@ export const TAB_TITLES: Record<TabId, { title: string; subtitle: string }> = {
   },
   myInbox: {
     title: 'กล่องงานของฉัน (My Inbox)',
-    subtitle: 'รายการเอกสารที่ได้รับมอบหมาย กดรับทราบงานและปรับสถานะได้ทันที',
+    subtitle: 'รวมงานค้างดำเนินการจากทุกทะเบียนงาน กดรับทราบงานและปรับสถานะได้ทันที',
   },
   incoming: {
     title: 'ทะเบียนหนังสือรับ (ปีปฏิทิน)',

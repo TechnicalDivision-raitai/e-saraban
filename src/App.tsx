@@ -82,6 +82,7 @@ import {
   getNextRegNoForYear,
   getTodayISO,
   getUniqueNormalizedSuggestions,
+  isMyInboxDoc,
   isOverdueDoc,
   mapRawRecordToDoc,
   mergeDocAttachments,
@@ -695,12 +696,8 @@ export default function App() {
   };
 
   const myInboxCount = useMemo(() => {
-    return documents.filter(
-      (d) =>
-        String(d.assignee || '').trim() === currentUser.name &&
-        String(d.status || '').trim() !== 'เสร็จสิ้น'
-    ).length;
-  }, [documents, currentUser.name]);
+    return documents.filter((d) => isMyInboxDoc(d)).length;
+  }, [documents]);
 
   const assigneeSuggestions = useMemo(
     () => getUniqueNormalizedSuggestions(['นิศาชล คงดี', ...documents.map((d) => d.assignee)]),
