@@ -475,7 +475,7 @@ export function RegisterTableView({
     orders: 6,
     memos: 6,
     forms: 5,
-    vouchers: 7,
+    vouchers: 8,
     allDocs: 8,
     overdue: 7,
   };
@@ -795,6 +795,7 @@ export function RegisterTableView({
                   {renderSortHeader('ประเภทฎีกา / ชื่อโครงการ', 'voucherCategory')}
                   {renderSortHeader('ผู้รับเงิน', 'voucherPayee')}
                   {renderSortHeader('จำนวนเงิน (บาท)', 'voucherAmount', 'right')}
+                  {renderSortHeader('สถานะดำเนินการ', 'status', 'center')}
                   <th className="p-3.5 text-center sticky top-0 z-20 bg-[#F6F4FA] text-[#242038] border-b border-[#E5E2F0] text-xs font-semibold">
                     จัดการ
                   </th>
@@ -1166,6 +1167,16 @@ export function RegisterTableView({
                           {Number(d.voucherAmount || 0).toLocaleString('th-TH', {
                             minimumFractionDigits: 2,
                           })}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          <div className="inline-flex flex-col items-center gap-1">
+                            <StatusHighlightBadge status={d.status} />
+                            {d.ackStatus === 'รับทราบแล้ว' && d.ackTime && d.ackTime !== '-' && (
+                              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                                {formatThaiAckDateTime(d.ackTime)}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         {renderActionCell(d)}
                       </tr>
