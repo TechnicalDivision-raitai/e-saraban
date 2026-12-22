@@ -1,5 +1,6 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -28,6 +29,7 @@ function resolveSafeScriptUrl(candidate: unknown): string {
 
 async function startServer() {
   const app = express();
+  const httpServer = http.createServer(app);
 
   app.use(express.text({ type: ['text/plain', 'application/json'], limit: '50mb' }));
   app.use(express.json({ limit: '50mb' }));
@@ -104,7 +106,9 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
+        hmr: false,
+        ws: { server: httpServer },
+        allowedHosts: true,
       },
       appType: 'spa',
     });
@@ -117,12 +121,12 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
-  server.requestTimeout = 240_000;
-  server.headersTimeout = 60_000;
-  server.keepAliveTimeout = 65_000;
+  httpServer.requestTimeout = 240_000;
+  httpServer.headersTimeout = 60_000;
+  httpServer.keepAliveTimeout = 65_000;
 }
 
 startServer().catch((err) => {
