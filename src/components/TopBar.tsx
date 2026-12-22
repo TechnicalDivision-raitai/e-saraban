@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { TabId, UserSession } from '../types/saraban';
 import { TAB_TITLES } from '../types/saraban';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopBarProps {
   activeTab: TabId;
@@ -64,8 +65,10 @@ export function TopBar({
         </h1>
       </div>
 
-      {/* Zone 2 & 3: Sync Status + Primary Action + Role Highlight Badge */}
+      {/* Zone 2 & 3: Sync Status + Install PWA + Primary Action + Role Highlight Badge */}
       <div className="flex items-center gap-2.5 shrink-0">
+        <PWAInstallButton variant="topbar" />
+
         <button
           type="button"
           onClick={onSync}

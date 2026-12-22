@@ -8,6 +8,7 @@ import type { DocumentFormPayload } from './components/DocumentWizardModal';
 import { DocumentWizardModal } from './components/DocumentWizardModal';
 import { ExcelImportReviewModal } from './components/ExcelImportReviewModal';
 import { LoginScreen } from './components/LoginScreen';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { CoverSheetPrintModal, RegisterReportPrintModal } from './components/PrintViews';
 import type { RegisterFilterPreset, RegisterTabId } from './components/RegisterTableView';
 import { RegisterTableView } from './components/RegisterTableView';
@@ -2386,6 +2387,7 @@ export default function App() {
           );
         })}
       </div>
+      <OfflineIndicator />
     </div>
   );
 }

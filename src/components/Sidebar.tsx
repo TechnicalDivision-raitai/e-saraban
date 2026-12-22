@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import type { TabId, UserSession } from '../types/saraban';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SidebarProps {
   activeTab: TabId;
@@ -306,6 +307,7 @@ export function Sidebar({
 
         {/* Translucent Footer Controls */}
         <div className="p-2.5 border-t border-white/10 space-y-1.5 shrink-0 bg-black/10">
+          <PWAInstallButton variant="sidebar" collapsed={collapsed} />
           {isAdmin && onOpenOrganizeDrive && (
             <button
               type="button"
@@ -393,6 +395,7 @@ export function Sidebar({
             </nav>
 
             <div className="pt-3 border-t border-white/10 space-y-2">
+              <PWAInstallButton variant="mobileDrawer" onActionDone={onCloseMobile} />
               {isAdmin && onOpenOrganizeDrive && (
                 <button
                   type="button"

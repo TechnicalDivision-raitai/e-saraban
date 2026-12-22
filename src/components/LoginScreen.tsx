@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { ADMIN_PASSWORD } from '../types/saraban';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginScreenProps {
   onLoginAdmin: () => void;
@@ -130,6 +131,12 @@ export function LoginScreen({
                 </div>
                 <ChevronRight className="w-4 h-4 text-[#78709B] group-hover:text-[#6B6293] group-hover:translate-x-0.5 transition-transform shrink-0 ml-2" />
               </button>
+
+              {!canDismiss && (
+                <div className="pt-1">
+                  <PWAInstallButton variant="login" />
+                </div>
+              )}
 
               <div className="pt-2.5 mt-1 border-t border-[#F0EEF6] text-center text-[11px] text-slate-400">
                 กองช่าง องค์การบริหารส่วนตำบลไร่ใต้ อ.พิบูลมังสาหาร จ.อุบลราชธานี
