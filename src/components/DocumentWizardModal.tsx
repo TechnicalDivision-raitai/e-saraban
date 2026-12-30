@@ -1164,6 +1164,8 @@ export function DocumentWizardModal({
                         onChange={setSubject}
                         suggestions={suggestions.incomingSubjects}
                         matchMode="startsWith"
+                        multiline
+                        rows={2}
                         placeholder="ระบุเรื่องหนังสือ"
                         className="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C4DC] focus:border-[#6B6293] text-sm focus:outline-none"
                       />

@@ -10,6 +10,8 @@ interface SmartAutocompleteInputProps {
   className?: string;
   ariaLabel?: string;
   matchMode?: 'includes' | 'startsWith';
+  multiline?: boolean;
+  rows?: number;
 }
 
 interface DropdownRect {
@@ -28,8 +30,11 @@ export function SmartAutocompleteInput({
   className = '',
   ariaLabel,
   matchMode = 'includes',
+  multiline = false,
+  rows = 2,
 }: SmartAutocompleteInputProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [dropdownRect, setDropdownRect] = useState<DropdownRect | null>(null);
@@ -64,8 +69,15 @@ export function SmartAutocompleteInput({
 
   const showDropdown = isOpen && filtered.length > 0;
 
+  const autoResizeTextarea = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, []);
+
   const updateDropdownPosition = useCallback(() => {
-    const el = inputRef.current;
+    const el = multiline ? textareaRef.current : inputRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
@@ -95,7 +107,12 @@ export function SmartAutocompleteInput({
         maxHeight: Math.min(preferredMaxHeight, Math.max(110, spaceBelow - gap)),
       });
     }
-  }, []);
+  }, [multiline]);
+
+  useLayoutEffect(() => {
+    if (!multiline) return;
+    autoResizeTextarea();
+  }, [multiline, value, autoResizeTextarea]);
 
   useLayoutEffect(() => {
     if (!showDropdown) {
@@ -103,7 +120,15 @@ export function SmartAutocompleteInput({
       return;
     }
     updateDropdownPosition();
-  }, [showDropdown, filtered.length, updateDropdownPosition]);
+  }, [showDropdown, filtered.length, value, updateDropdownPosition]);
+
+  useEffect(() => {
+    if (!multiline) return;
+    window.addEventListener('resize', autoResizeTextarea);
+    return () => {
+      window.removeEventListener('resize', autoResizeTextarea);
+    };
+  }, [multiline, autoResizeTextarea]);
 
   useEffect(() => {
     if (!showDropdown) return;
@@ -121,47 +146,80 @@ export function SmartAutocompleteInput({
     setActiveIndex(-1);
   };
 
+  const handleValueChange = (rawNext: string) => {
+    const next = multiline ? rawNext.replace(/\r?\n+/g, ' ') : rawNext;
+    onChange(next);
+    setActiveIndex(-1);
+    setIsOpen(
+      matchMode === 'startsWith'
+        ? next.trimStart().length > 0
+        : normalizeWhitespace(next).length > 0
+    );
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (showDropdown) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev + 1 < filtered.length ? prev + 1 : 0));
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((prev) => (prev > 0 ? prev - 1 : filtered.length - 1));
+        return;
+      }
+      if (e.key === 'Enter' && activeIndex >= 0 && filtered[activeIndex]) {
+        e.preventDefault();
+        handleSelect(filtered[activeIndex]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        setActiveIndex(-1);
+        return;
+      }
+    }
+
+    if (multiline && e.key === 'Enter') {
+      e.preventDefault();
+    }
+  };
+
+  const handleBlur = () => {
+    setIsOpen(false);
+    setActiveIndex(-1);
+  };
+
   return (
     <div className="relative">
-      <input
-        ref={inputRef}
-        type="text"
-        value={value}
-        aria-label={ariaLabel}
-        placeholder={placeholder}
-        autoComplete="off"
-        onChange={(e) => {
-          const next = e.target.value;
-          onChange(next);
-          setActiveIndex(-1);
-          setIsOpen(
-            matchMode === 'startsWith'
-              ? next.trimStart().length > 0
-              : normalizeWhitespace(next).length > 0
-          );
-        }}
-        onBlur={() => {
-          setIsOpen(false);
-          setActiveIndex(-1);
-        }}
-        onKeyDown={(e) => {
-          if (!showDropdown) return;
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setActiveIndex((prev) => (prev + 1 < filtered.length ? prev + 1 : 0));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActiveIndex((prev) => (prev > 0 ? prev - 1 : filtered.length - 1));
-          } else if (e.key === 'Enter' && activeIndex >= 0 && filtered[activeIndex]) {
-            e.preventDefault();
-            handleSelect(filtered[activeIndex]);
-          } else if (e.key === 'Escape') {
-            setIsOpen(false);
-            setActiveIndex(-1);
-          }
-        }}
-        className={className}
-      />
+      {multiline ? (
+        <textarea
+          ref={textareaRef}
+          rows={rows}
+          value={value}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          autoComplete="off"
+          onChange={(e) => handleValueChange(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className={`${className} block resize-none overflow-hidden break-words leading-relaxed`}
+        />
+      ) : (
+        <input
+          ref={inputRef}
+          type="text"
+          value={value}
+          aria-label={ariaLabel}
+          placeholder={placeholder}
+          autoComplete="off"
+          onChange={(e) => handleValueChange(e.target.value)}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          className={className}
+        />
+      )}
 
       {showDropdown &&
         dropdownRect &&
